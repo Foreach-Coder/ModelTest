@@ -1,8 +1,8 @@
 // Sequential orchestration migrated from ModelTrace (MIT).
-const STATUSES = ["correct", "incorrect", "ungraded", "error", "not_run"];
-const PROBE_STATUSES = ["correct", "incorrect", "ungraded", "error"];
+const STATUSES = ["correct", "incorrect", "ungraded", "error", "timeout", "grading_error", "not_run"];
+const PROBE_STATUSES = ["correct", "incorrect", "ungraded", "error", "timeout", "grading_error"];
 
-export function validateCandySettings({ rounds, timeoutSeconds } = {}) {
+export function validateAbilitySettings({ rounds, timeoutSeconds } = {}) {
   const errors = {};
   if (!Number.isInteger(rounds) || rounds < 1 || rounds > 50) {
     errors.rounds = "rounds must be an integer from 1 to 50";
@@ -13,7 +13,7 @@ export function validateCandySettings({ rounds, timeoutSeconds } = {}) {
   return { valid: Object.keys(errors).length === 0, errors };
 }
 
-export async function runCandyBatch({ rounds, probe, onUpdate, shouldStop } = {}) {
+export async function runAbilityBatch({ rounds, probe, onUpdate, shouldStop } = {}) {
   const results = Array.from({ length: rounds }, (_, index) => ({ round: index + 1, status: "pending" }));
   const report = (currentRound) => {
     if (typeof onUpdate !== "function") return;
@@ -68,11 +68,11 @@ export async function runCandyBatch({ rounds, probe, onUpdate, shouldStop } = {}
   }
   return {
     results,
-    summary: summarizeCandyResults(results, rounds),
+    summary: summarizeAbilityResults(results, rounds),
   };
 }
 
-export function summarizeCandyResults(results, plannedRounds) {
+export function summarizeAbilityResults(results, plannedRounds) {
   const counts = Object.fromEntries(STATUSES.map((status) => [status, 0]));
   for (const result of results) {
     if (result && STATUSES.includes(result.status)) counts[result.status] += 1;
@@ -109,5 +109,5 @@ export function supportedConnections(records) {
 
 export function displayMetric(value, decimals = null) {
   if (value === null || value === undefined) return '—';
-  return typeof value === 'number' && decimals !== null ? value.toFixed(decimals) : String(value);
+  return typeof value === 'number' && decimals !== null ? value.toFixed(decimals) : typeof value === 'object' ? JSON.stringify(value) : String(value);
 }

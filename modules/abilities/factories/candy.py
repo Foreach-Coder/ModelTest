@@ -1,11 +1,23 @@
-"""Grading migrated from ModelTrace candy_testing.py (MIT)."""
+"""Fixed candy question and legacy-compatible integer grading (MIT)."""
 
-import math
+from dataclasses import dataclass
 import re
-from .question import CANDY_QUESTION_ID
+from uuid import uuid4
+from ..contracts import GradeResult
 
-DEFAULT_TIMEOUT_SECONDS = 600
 _MAX_JSON_SAFE_INTEGER_DIGITS = 4000
+
+_TITLE = "最少需要取出多少颗糖果？"
+_PROMPT = """不使用任何外部工具回答以下问题：
+
+在一个黑色的袋子里放有三种口味的糖果，每种糖果有两种不同的形状（圆形和五角星形，不同的形状靠手感可以分辨）。现已知不同口味的糖和不同形状的数量统计如下表。参赛者需要在活动前决定摸出的糖果数目，那么，最少取出多少个糖果才能保证手中同时拥有不同形状的苹果味和桃子味的糖？（同时手中有圆形苹果味匹配五角星桃子味糖果，或者有圆形桃子味匹配五角星苹果味糖果都满足要求）
+
+        苹果味  桃子味  西瓜味
+圆形       7      9      8
+五角星形   7      6      4
+
+请给出解题过程，并在回答最后使用 <final-answer>整数</final-answer> 输出最终答案。该标签只能出现一次，标签内不要包含单位、解释或其他内容。
+"""
 
 
 def grade_candy_answer(text: str) -> dict[str, object]:
@@ -84,30 +96,6 @@ def _parse_decimal_integer(content: str) -> int:
     return sign * value
 
 
-def build_candy_result(
-    text: str,
-    usage: dict[str, object] | None,
-    elapsed_seconds: int | float | None,
-) -> dict[str, object]:
-    grading = grade_candy_answer(text)
-    output_tokens = usage.get("output_tokens") if usage is not None else None
-    valid_tokens = type(output_tokens) is int and output_tokens >= 0
-    valid_elapsed = (
-        type(elapsed_seconds) in (int, float)
-        and elapsed_seconds > 0
-        and math.isfinite(float(elapsed_seconds))
-    )
-    tps = output_tokens / elapsed_seconds if valid_tokens and valid_elapsed else None
-    return {
-        "question_id": CANDY_QUESTION_ID,
-        **grading,
-        "usage": usage,
-        "elapsed_seconds": elapsed_seconds,
-        "tps": tps,
-        "error": None,
-    }
-
-
 def _grading_result(
     answer: str, final_answer: int | None, status: str, reason: str
 ) -> dict[str, object]:
@@ -117,3 +105,40 @@ def _grading_result(
         "status": status,
         "grading_reason": reason,
     }
+
+
+@dataclass(frozen=True)
+class CandyQuestion:
+    question_id: str
+    factory_id: str = "candy"
+    version: str = "1"
+    title: str = _TITLE
+    prompt: str = _PROMPT
+
+    def public(self):
+        return {"question_id": self.question_id, "factory_id": self.factory_id,
+                "version": self.version, "title": self.title,
+                "prompt": self.prompt, "parameters": {}}
+
+    def grade(self, answer: str) -> GradeResult:
+        result = grade_candy_answer(answer)
+        return GradeResult(result["status"], result["final_answer"], result["grading_reason"])
+
+
+class CandyFactory:
+    id = "candy"
+    name = "糖果"
+    version = "1"
+
+    @property
+    def parameters(self):
+        return []
+
+    def public(self):
+        return {"id": self.id, "name": self.name, "version": self.version,
+                "parameters": self.parameters}
+
+    def create(self, params: dict) -> CandyQuestion:
+        if not isinstance(params, dict) or params:
+            raise ValueError("糖果题不支持出题参数")
+        return CandyQuestion(uuid4().hex)

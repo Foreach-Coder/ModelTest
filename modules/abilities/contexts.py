@@ -1,4 +1,4 @@
-"""Candy-owned ephemeral contexts, with no background execution."""
+"""Abilities-owned ephemeral contexts, with no background execution."""
 
 from contextlib import contextmanager
 from threading import RLock

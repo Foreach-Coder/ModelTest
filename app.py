@@ -1,4 +1,4 @@
-from flask import Flask
+from flask import Flask, redirect, url_for
 from common.config.store import ConfigStore
 from common.connections.service import ConnectionService
 from common.connections.routes import connections
@@ -23,4 +23,6 @@ def create_app(config_root=None,module_specs=None):
     app.extensions['modules']=register_modules(app,list(module_specs))
     @app.context_processor
     def navigation(): return {'module_specs':app.extensions['modules']}
+    if any(module.id == "abilities" for module in app.extensions["modules"]):
+        app.add_url_rule("/modules/candy/", "legacy_candy", lambda: redirect(url_for("abilities.index")))
     return app

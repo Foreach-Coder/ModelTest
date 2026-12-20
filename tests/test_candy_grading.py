@@ -1,15 +1,15 @@
 import json
 import unittest
 
-from modules.candy.grading import (
-    CANDY_QUESTION_ID,
-    DEFAULT_TIMEOUT_SECONDS,
-    build_candy_result,
-    grade_candy_answer,
-)
+from modules.abilities.factories.candy import CandyFactory, grade_candy_answer
+from modules.abilities.results import build_result
 
+# Helpers exercise the migrated question and generic result contracts.
+def question_payload():
+    return CandyFactory().create({}).public()
 
-from modules.candy.question import question_payload
+def build_candy_result(text, usage, elapsed_seconds):
+    return build_result(CandyFactory().create({}), text, usage, elapsed_seconds)
 
 
 class GradeCandyAnswerTests(unittest.TestCase):
@@ -97,8 +97,9 @@ class GradeCandyAnswerTests(unittest.TestCase):
 class QuestionPayloadTests(unittest.TestCase):
     def test_exposes_question_identity_title_and_prompt_without_the_answer(self):
         payload = question_payload()
-        self.assertEqual(set(payload), {"question_id", "title", "prompt"})
-        self.assertEqual(payload["question_id"], "candy-v1")
+        self.assertEqual(set(payload), {"question_id", "factory_id", "version", "title", "prompt", "parameters"})
+        self.assertNotEqual(payload["question_id"], question_payload()["question_id"])
+        self.assertEqual(payload["version"], "1")
         self.assertTrue(payload["title"])
         self.assertEqual(
             payload["prompt"],
@@ -115,8 +116,6 @@ class QuestionPayloadTests(unittest.TestCase):
         )
         self.assertNotIn("标准答案", payload)
         self.assertNotIn("21", payload["prompt"])
-        self.assertEqual(CANDY_QUESTION_ID, "candy-v1")
-        self.assertEqual(DEFAULT_TIMEOUT_SECONDS, 600)
 
 
 class BuildCandyResultTests(unittest.TestCase):
@@ -132,7 +131,7 @@ class BuildCandyResultTests(unittest.TestCase):
     def test_preserves_nullable_usage_and_builds_tps_for_valid_counts_and_time(self):
         usage = {"input_tokens": None, "output_tokens": 12, "reasoning_tokens": None}
         result = build_candy_result("<final-answer>21</final-answer>", usage, 3)
-        self.assertEqual(result["question_id"], "candy-v1")
+        self.assertTrue(result["question_id"])
         self.assertEqual(result["status"], "correct")
         self.assertEqual(result["answer"], "<final-answer>21</final-answer>")
         self.assertEqual(result["final_answer"], 21)

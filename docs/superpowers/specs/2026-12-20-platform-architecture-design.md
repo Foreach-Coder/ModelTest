@@ -1,5 +1,8 @@
 # ModelTest 平台架构设计
 
+> 2026-12-20 覆盖说明：当前以[模型能力测试设计](2026-12-20-model-abilities-design.md)为准。糖果不再独立注册，迁入 `modules/abilities/factories/candy.py`，与 Countdown 共用 `/modules/abilities/` 页面和通用执行服务。旧页面重定向，新配置使用 `modules/abilities/config.json`；不存在新配置时验证并迁移旧配置，旧文件不修改。本文旧模块目录、独立糖果入口、单题 API 与启动时取题流程仅保留历史参考。Portal/Common 边界及未被覆盖的糖果判分行为仍有效。
+
+
 > 2026-12-20 更新：连接与本机运行流程以[本机 CLI 使用设计](2026-12-20-local-cli-usage-design.md)为准。连接管理仅提供 API；Codex/DSH 在模块使用页直接检测，使用 `path` 而非 `connection_id`。Common 提供 `resolve_local`、无状态 status/models 接口及共享路径/状态/模型控件，模块仍负责偏好和批次。自动路径不持久化，旧 CLI 记录仅供偏好迁移读取且不删除。以下原稿中与该流程冲突的连接条款已被覆盖。
 
 

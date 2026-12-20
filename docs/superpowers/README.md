@@ -1,5 +1,14 @@
 # ModelTest 架构讨论
 
+## 当前能力测试实现（2026-12-20）
+
+[模型能力测试设计](specs/2026-12-20-model-abilities-design.md)覆盖早期文档中糖果作为独立 Portal 模块、旧路由和配置路径的条款。当前注册为 `abilities`，内含糖果和 Countdown 工厂；Dubias 保持独立。Portal 注册呈现、Common 工具、模块自治的边界不变。
+
+[工厂接入说明](../abilities-development.md)描述实际文件、公开契约、参数控件及验证方式。旧 `/modules/candy/` 重定向到新入口；新偏好不存在时只读迁移旧配置，损坏文件不覆盖。下文保留原始讨论和决策历史；涉及能力测试的新行为以新设计为准。
+
+[验证记录](2026-12-20-model-abilities-validation.md)包含自动化回归、实际浏览器流程和验证范围。
+
+
 状态：首版已实现，支持独立运行。当前连接管理仅保留 API，Codex/DSH 在模块使用页自动检测；以[本机 CLI 流程](specs/2026-12-20-local-cli-usage-design.md)覆盖早期统一连接条款。下文保留架构讨论时的历史决策与过程记录；使用方法见项目根目录 README。
 
 平台设计：[2026-12-20-platform-architecture-design.md](specs/2026-12-20-platform-architecture-design.md)。该规格是本轮平台设计的完整审阅稿；下文保留讨论与决策记录。

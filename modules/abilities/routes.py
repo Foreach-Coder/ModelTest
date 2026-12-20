@@ -1,34 +1,32 @@
 from threading import RLock
 from flask import Blueprint, current_app, jsonify, render_template, request
 from .contexts import Expired
-from .question import question_payload
+from .preferences import preferences, validate_preferences, PREF_PATH
 from .service import (
-    Candy,
+    Abilities,
     VersionConflict,
-    preferences,
-    validate_preferences,
-    PREF_PATH,
 )
 
 blueprint = Blueprint(
-    "candy", __name__, template_folder="templates", static_folder="static"
+    "abilities", __name__, template_folder="templates", static_folder="static"
 )
 _initialization_lock = RLock()
 
 
 def service():
     with _initialization_lock:
-        if "candy" not in current_app.extensions:
-            current_app.extensions["candy"] = Candy(
+        if "abilities" not in current_app.extensions:
+            current_app.extensions["abilities"] = Abilities(
                 current_app.extensions["config_store"],
                 current_app.extensions["connections"],
             )
-    return current_app.extensions["candy"]
+    return current_app.extensions["abilities"]
 
 
 @blueprint.before_request
 def cleanup():
     service().contexts.clean()
+    service().questions.clean()
 
 
 def payload():
@@ -62,12 +60,21 @@ def unavailable(error):
 
 @blueprint.get("/")
 def index():
-    return render_template("candy/index.html")
+    return render_template("abilities/index.html")
 
 
-@blueprint.get("/api/question")
+@blueprint.get('/api/factories')
+def factories():
+    return jsonify(factories=service().registry.list())
+
+@blueprint.post('/api/questions')
 def question():
-    return jsonify(question_payload())
+    return jsonify(service().create_question(payload()))
+
+@blueprint.delete('/api/questions/<key>')
+def release_question(key):
+    service().questions.release(key)
+    return '', 204
 
 
 @blueprint.post("/api/contexts")
@@ -90,8 +97,8 @@ def release(key):
 def prefs():
     store = service().store
     with store.lock:
-        current = preferences(store)
+        current = preferences(store, service().registry)
         if request.method == "PUT":
-            current = validate_preferences(payload())
+            current = validate_preferences(payload(), service().registry)
             store.write_json(PREF_PATH, current)
     return jsonify(current)

@@ -1,13 +1,13 @@
 # ModelTest · 一站式模型测试
 
-面向 Windows 的本地模型测试工具，将模型指纹测试、糖果测试和公共调用能力整合到一个界面。可独立运行，无需安装或启动原 ModelTrace 项目。
+面向 Windows 的本地模型测试工具，将模型指纹测试、模型能力测试和公共调用能力整合到一个界面。可独立运行，无需安装或启动原 ModelTrace 项目。
 
 ## 功能
 
 | 模块 | 能力 | 调用方式 |
 | --- | --- | --- |
 | 模型指纹测试（Dubias） | 挑战采样、指纹匹配、候选排名、指纹库查看与手动更新 | 手动粘贴回答、API、Codex、DeepSeek Harness |
-| 糖果测试 | 固定题目逐轮测试、答案判定、正确率、用量、耗时、端到端 TPS | API、Codex、DeepSeek Harness |
+| 模型能力测试 | 糖果、Countdown 固定题与生成题；逐轮判分、正确率、用量、耗时、端到端 TPS | API、Codex、DeepSeek Harness |
 | API 连接管理 | 保存地址、协议、密钥和默认参数，检查连接、刷新模型 | 多个测试模块共用 |
 
 Codex 和 DeepSeek Harness 在使用页面自动检测，不需要预先创建连接。模型选择支持手动输入、完整下拉列表和刷新；DSH 跟随桌面版模型设置。
@@ -65,14 +65,14 @@ python start.py
 进入“连接管理”新建 API 连接，填写 Base URL、协议、API Key 和默认模型。保存后，在测试模块的 API 页签选择连接即可。
 
 - Dubias 支持 Responses、Chat Completions、Anthropic Messages、Gemini。
-- 糖果测试支持 Chat Completions 和 Anthropic Messages。
+- 模型能力测试支持 Chat Completions 和 Anthropic Messages。
 - Base URL 应填写上游或本地代理提供的接口地址；模型列表和调用能力取决于上游服务。
 
 ### Codex
 
 先安装并登录 Codex 桌面版或 CLI，然后进入任意测试模块的 Codex 页签。页面会自动检查程序、版本和登录状态，并获取模型目录；可手动指定 `codex.exe` 路径，或点击“自动检测”重新查找。
 
-模型刷新不依赖“读取用户配置”开关。糖果测试提供该开关；Dubias 按自身采样规则执行。自动检测到的版本路径不会保存成手动覆盖，避免升级后仍固定到旧程序。
+模型刷新不依赖“读取用户配置”开关。模型能力测试提供该开关；Dubias 按自身采样规则执行。自动检测到的版本路径不会保存成手动覆盖，避免升级后仍固定到旧程序。
 
 ### DeepSeek Harness
 
@@ -80,10 +80,17 @@ python start.py
 
 页面显示桌面版模型和推理强度，不提供独立覆盖。未发现已保存凭据不等于认证失败，实际调用结果以上游反馈为准。
 
+### 选择能力测试题目
+
+在“模型能力测试”选择糖果或 Countdown。Countdown 可选经典题或生成题；生成题的种子留空时每次“换一道”重新生成，填写种子可复现同一版本的题面。当前实际种子显示在题目信息中。
+
+每一批的所有轮次使用当前同一道题目，各轮独立调用模型。重复点击“开始测试”会复用当前题目；修改测试项、出题参数或点击“换一道”才会换题。切换测试项保留连接及模型设置。
+
 ### 测试结果
 
 - Dubias 每批采集三份挑战回答；失败重试与并发数按页面设置执行。首次使用下载指纹库，之后缓存复用；“指纹库查看”可搜索支持的模型并手动更新。指纹匹配属于统计判断，不是模型身份的保证。
-- 糖果测试默认 5 轮，每轮超时 600 秒，可设置 1–50 轮。点击“停止后续测试”后等待当前轮结束，其余轮次标为未执行。
+- 模型能力测试默认 5 轮，每轮超时 600 秒，可设置 1–50 轮。点击“停止后续测试”后等待当前轮结束，其余轮次标为未执行。
+- 能力测试将超时、调用失败、判题失败和无法判分分别统计；正确率仅以已判定正确或错误的轮次为分母。本批题面、版本及实际种子保留在结果中。
 - 批次开始时固定调用参数。结果保留在当前页面，刷新或离开页面后不会作为历史记录保存。
 
 ## 文件与配置
@@ -96,7 +103,7 @@ ModelTest/
 ├─ common/                Portal、模块注册、配置及公共调用能力
 ├─ modules/
 │  ├─ dubias/             模型指纹测试
-│  └─ candy/              糖果测试
+│  └─ abilities/          模型能力测试与题目工厂
 ├─ tests/                 自动化测试
 ├─ docs/superpowers/      架构、模块设计与验证记录
 └─ .venv/                 自动创建，不提交 Git
@@ -111,8 +118,10 @@ ModelTest/
 └─ modules/
    ├─ dubias/config.json
    ├─ dubias/cache/       下载的指纹库
-   └─ candy/config.json
+   └─ abilities/config.json
 ```
+
+旧 `/modules/candy/` 页面会重定向到 `/modules/abilities/`。首次读取且新配置不存在时，从旧 `modules/candy/config.json` 验证并迁移到新配置，保留旧文件；新配置已存在时优先使用新配置。损坏配置报错并保留，不会静默覆盖。
 
 API 密钥保存在本地连接配置中，接口列表不返回密钥。不要把自己的配置目录上传到仓库。备份或迁移配置时，可复制整个 `~/.ModelTest/`；项目 `.venv` 可重新生成，无需备份。
 
@@ -136,7 +145,7 @@ python start.py --config-root C:\Temp\ModelTest-config --port 5001
 
 Portal 仅负责模块注册和页面呈现；Common 提供工具；各模块自行管理参数、执行流程和结果。新增模块在 `modules/catalog.py` 注册 `ModuleSpec`，路由挂载到 `/modules/<id>/`，页面继承 `portal/base.html`。
 
-设计说明：[平台架构](docs/superpowers/specs/2026-12-20-platform-architecture-design.md)、[本机 CLI 流程](docs/superpowers/specs/2026-12-20-local-cli-usage-design.md)、[Dubias 模块](docs/superpowers/specs/2026-12-20-dubias-module-design.md)、[糖果模块](docs/superpowers/specs/2026-12-20-candy-module-design.md)。本机 CLI 流程文档覆盖早期设计中“CLI 必须保存连接”的条款。
+设计说明：[平台架构](docs/superpowers/specs/2026-12-20-platform-architecture-design.md)、[本机 CLI 流程](docs/superpowers/specs/2026-12-20-local-cli-usage-design.md)、[Dubias 模块](docs/superpowers/specs/2026-12-20-dubias-module-design.md)、[模型能力测试](docs/superpowers/specs/2026-12-20-model-abilities-design.md)、[题目工厂接入](docs/abilities-development.md)。本机 CLI 流程文档覆盖早期设计中“CLI 必须保存连接”的条款。
 
 ```powershell
 .\start.bat --setup-only

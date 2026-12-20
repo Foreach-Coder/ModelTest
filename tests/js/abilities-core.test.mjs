@@ -1,17 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  runCandyBatch,
-  summarizeCandyResults,
-  validateCandySettings,
-} from "../../modules/candy/static/candy-core.mjs";
+  runAbilityBatch,
+  summarizeAbilityResults,
+  validateAbilitySettings,
+} from "../../modules/abilities/static/abilities-core.mjs";
 
 test("accepts the inclusive round and timeout boundaries", () => {
-  assert.deepEqual(validateCandySettings({ rounds: 1, timeoutSeconds: 30 }), {
+  assert.deepEqual(validateAbilitySettings({ rounds: 1, timeoutSeconds: 30 }), {
     valid: true,
     errors: {},
   });
-  assert.deepEqual(validateCandySettings({ rounds: 50, timeoutSeconds: 1800 }), {
+  assert.deepEqual(validateAbilitySettings({ rounds: 50, timeoutSeconds: 1800 }), {
     valid: true,
     errors: {},
   });
@@ -19,12 +19,12 @@ test("accepts the inclusive round and timeout boundaries", () => {
 
 test("rejects out-of-range and non-integer settings", () => {
   for (const rounds of [0, 51, 1.5, "3", true, null]) {
-    assert.equal(validateCandySettings({ rounds, timeoutSeconds: 30 }).valid, false, `rounds=${rounds}`);
+    assert.equal(validateAbilitySettings({ rounds, timeoutSeconds: 30 }).valid, false, `rounds=${rounds}`);
   }
   for (const timeoutSeconds of [29, 1801, 30.5, "60", false, null]) {
-    assert.equal(validateCandySettings({ rounds: 1, timeoutSeconds }).valid, false, `timeoutSeconds=${timeoutSeconds}`);
+    assert.equal(validateAbilitySettings({ rounds: 1, timeoutSeconds }).valid, false, `timeoutSeconds=${timeoutSeconds}`);
   }
-  assert.deepEqual(validateCandySettings({ rounds: 0, timeoutSeconds: 1801 }).errors, {
+  assert.deepEqual(validateAbilitySettings({ rounds: 0, timeoutSeconds: 1801 }).errors, {
     rounds: "rounds must be an integer from 1 to 50",
     timeoutSeconds: "timeoutSeconds must be an integer from 30 to 1800",
   });
@@ -33,7 +33,7 @@ test("rejects out-of-range and non-integer settings", () => {
 test("runs probes sequentially once per round and reports immutable progress snapshots", async () => {
   const order = [];
   const snapshots = [];
-  const result = await runCandyBatch({
+  const result = await runAbilityBatch({
     rounds: 3,
     probe: async ({ round }) => {
       order.push(`start-${round}`);
@@ -53,7 +53,7 @@ test("runs probes sequentially once per round and reports immutable progress sna
   assert.deepEqual(result.summary, {
     plannedRounds: 3,
     completedRounds: 3,
-    counts: { correct: 2, incorrect: 1, ungraded: 0, error: 0, not_run: 0 },
+    counts: { correct: 2, incorrect: 1, ungraded: 0, error: 0, timeout: 0, grading_error: 0, not_run: 0 },
     gradedRounds: 3,
     correctRate: 2 / 3,
   });
@@ -87,7 +87,7 @@ test("continues after an error result and a thrown probe failure", async () => {
     { status: "ungraded", answer: "not parseable" },
     { status: "not_run" },
   ];
-  const result = await runCandyBatch({
+  const result = await runAbilityBatch({
     rounds: 4,
     probe: async ({ round }) => {
       calls.push(round);
@@ -110,7 +110,7 @@ test("stops after the current probe and marks untouched rounds not_run", async (
   const calls = [];
   const snapshots = [];
   let stop = false;
-  const result = await runCandyBatch({
+  const result = await runAbilityBatch({
     rounds: 4,
     probe: async ({ round }) => {
       calls.push(round);
@@ -133,7 +133,7 @@ test("stops after the current probe and marks untouched rounds not_run", async (
   assert.deepEqual(result.summary, {
     plannedRounds: 4,
     completedRounds: 2,
-    counts: { correct: 2, incorrect: 0, ungraded: 0, error: 0, not_run: 2 },
+    counts: { correct: 2, incorrect: 0, ungraded: 0, error: 0, timeout: 0, grading_error: 0, not_run: 2 },
     gradedRounds: 2,
     correctRate: 1,
   });
@@ -149,22 +149,22 @@ test("summarizes statuses and excludes ungraded, error, and not_run from correct
     { round: 6, status: "not_run" },
   ];
 
-  assert.deepEqual(summarizeCandyResults(results, 6), {
+  assert.deepEqual(summarizeAbilityResults(results, 6), {
     plannedRounds: 6,
     completedRounds: 5,
-    counts: { correct: 2, incorrect: 1, ungraded: 1, error: 1, not_run: 1 },
+    counts: { correct: 2, incorrect: 1, ungraded: 1, error: 1, timeout: 0, grading_error: 0, not_run: 1 },
     gradedRounds: 3,
     correctRate: 2 / 3,
   });
-  assert.equal(summarizeCandyResults([{ round: 1, status: "error" }], 1).correctRate, null);
-  assert.deepEqual(summarizeCandyResults([
+  assert.equal(summarizeAbilityResults([{ round: 1, status: "error" }], 1).correctRate, null);
+  assert.deepEqual(summarizeAbilityResults([
     { round: 1, status: "correct" },
     { round: 2, status: "running" },
     { round: 3, status: "pending" },
   ], 3), {
     plannedRounds: 3,
     completedRounds: 1,
-    counts: { correct: 1, incorrect: 0, ungraded: 0, error: 0, not_run: 0 },
+    counts: { correct: 1, incorrect: 0, ungraded: 0, error: 0, timeout: 0, grading_error: 0, not_run: 0 },
     gradedRounds: 1,
     correctRate: 1,
   });
@@ -174,7 +174,7 @@ test("summarizes statuses and excludes ungraded, error, and not_run from correct
 test("fatal request errors stop subsequent rounds", async () => {
   for (const status of [400, 409, 410]) {
     let calls = 0;
-    const result = await runCandyBatch({rounds: 3, probe: async () => {
+    const result = await runAbilityBatch({rounds: 3, probe: async () => {
       calls++;
       throw Object.assign(new Error('expired'), {status});
     }});
@@ -184,7 +184,7 @@ test("fatal request errors stop subsequent rounds", async () => {
 });
 
 test('connection filtering excludes unsupported API protocols', async () => {
-  const {supportedConnections, displayMetric} = await import('../../modules/candy/static/candy-core.mjs');
+  const {supportedConnections, displayMetric} = await import('../../modules/abilities/static/abilities-core.mjs');
   assert.deepEqual(supportedConnections([{id:'a',type:'api',config:{protocol:'responses'}},{id:'b',type:'api',config:{protocol:'messages'}},{id:'c',type:'codex',config:{}}]).map(r=>r.id), ['b','c']);
   assert.equal(displayMetric(null), '—');
   assert.equal(displayMetric(0), '0');
@@ -192,7 +192,15 @@ test('connection filtering excludes unsupported API protocols', async () => {
 
 test('stopping before the first round leaves all rounds unexecuted', async () => {
   let calls = 0;
-  const result = await runCandyBatch({rounds: 2, shouldStop: () => true, probe: async () => {calls++; return {status:'correct'};}});
+  const result = await runAbilityBatch({rounds: 2, shouldStop: () => true, probe: async () => {calls++; return {status:'correct'};}});
   assert.equal(calls, 0);
   assert.deepEqual(result.results.map(row => row.status), ['not_run', 'not_run']);
+});
+
+test('timeout and grading failure complete without affecting accuracy', async () => {
+ const result = await runAbilityBatch({rounds:3, probe:async ({round})=>({status:['correct','timeout','grading_error'][round-1]})});
+ assert.equal(result.summary.counts.timeout,1);
+ assert.equal(result.summary.counts.grading_error,1);
+ assert.equal(result.summary.gradedRounds,1);
+ assert.equal(result.summary.completedRounds,3);
 });

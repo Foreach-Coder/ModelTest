@@ -27,16 +27,16 @@ class LocalRuntimeTests(unittest.TestCase):
                 snapshot=self.service.resolve_local(kind)
                 self.assertTrue(snapshot.config['path'].startswith('C:/fixture/'))
                 if kind=='dsh': self.assertEqual(snapshot.config['desktop_model']['model'],'desktop')
-                for module in ('candy','dubias'):
+                for module in ('abilities','dubias'):
                     body={'mode':kind,'path':''}
                     if kind=='codex': body['model']='fixture'
-                    if module=='candy': body['question_id']='candy-v1'
+                    if module=='abilities': body['question_id']=self.client.post('/modules/abilities/api/questions',json={'factory_id':'candy','params':{}}).json['question_id']
                     response=self.client.post(f'/modules/{module}/api/contexts',json=body)
                     self.assertEqual(response.status_code,200,response.json)
     def test_cli_fields_validate_before_discovery_and_preferences_reject_ids(self):
         with patch('common.connections.codex.discover_codex',side_effect=AssertionError('must validate first')):
-            for module in ('candy','dubias'):
-                body={'mode':'codex','path':4,'question_id':'candy-v1'} if module=='candy' else {'mode':'codex','path':4}
+            for module in ('abilities','dubias'):
+                body={'mode':'codex','path':4,'question_id':self.client.post('/modules/abilities/api/questions',json={'factory_id':'candy','params':{}}).json['question_id']} if module=='abilities' else {'mode':'codex','path':4}
                 self.assertEqual(self.client.post(f'/modules/{module}/api/contexts',json=body).status_code,400)
                 value={'schema_version':1,'selected_mode':'codex','modes':{'codex':{'connection_id':'legacy'}}}
                 self.assertEqual(self.client.put(f'/modules/{module}/api/preferences',json=value).status_code,400)
@@ -44,8 +44,8 @@ class LocalRuntimeTests(unittest.TestCase):
         api=self.service.create({'name':'api','type':'api','config':{'base_url':'https://example.test','protocol':'responses','api_key':'fixture-key'}})
         data=self.service.store.read();data['connections'].append({'id':'old','name':'old','type':'codex','enabled':True,'config':{'path':'manual.exe'},'defaults':{'model':'preferred','reasoning_effort':'high'}}); self.service.store.write(data)
         before=self.service.store.read()
-        for module in ('candy','dubias'):
-            self.app.extensions['config_store'].write_json(f'modules/{module}/config.json',{'schema_version':1,'selected_mode':'codex','modes':{'codex':{'connection_id':'old'},'dsh':{'connection_id':'old'}}})
+        for module in ('abilities','dubias'):
+            self.app.extensions['config_store'].write_json(f'modules/{"candy" if module == "abilities" else module}/config.json',{'schema_version':1,'selected_mode':'codex','modes':{'codex':{'connection_id':'old'},'dsh':{'connection_id':'old'}}})
             value=self.client.get(f'/modules/{module}/api/preferences').json
             self.assertEqual(value['modes']['codex'],{'path':'manual.exe','model':'preferred','reasoning_effort':'high'})
             self.assertEqual(value['modes']['dsh'],{'path':''})
@@ -57,8 +57,8 @@ class LocalRuntimeTests(unittest.TestCase):
         self.assertEqual(path.read_text(),'{bad')
     def test_malformed_legacy_preference_is_reported_without_rewriting(self):
         store=self.app.extensions['config_store']
-        for module in ('candy','dubias'):
-            name=f'modules/{module}/config.json'
+        for module in ('abilities','dubias'):
+            name=f'modules/{"candy" if module == "abilities" else module}/config.json'
             value={'schema_version':1,'selected_mode':'codex','modes':{'codex':{'connection_id':42}}}
             store.write_json(name,value)
             self.assertEqual(self.client.get(f'/modules/{module}/api/preferences').status_code,400)

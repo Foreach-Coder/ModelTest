@@ -28,31 +28,33 @@ class CandyRoutesTests(unittest.TestCase):
             }
         )
 
+        self.question = self.client.post("/modules/abilities/api/questions", json={"factory_id":"candy", "params":{}}).json
+
     def prepare(self, **kwargs):
         return self.client.post(
-            "/modules/candy/api/contexts",
+            "/modules/abilities/api/contexts",
             json={
                 **({"connection_id": self.connection["id"]} if kwargs.get("mode","api")=="api" else {}),
-                "question_id": "candy-v1",
+                "question_id": self.question["question_id"],
                 **kwargs,
             },
         )
 
     def probe(self, context_id, **kwargs):
         return self.client.post(
-            "/modules/candy/api/probe",
+            "/modules/abilities/api/probe",
             json={
                 "context_id": context_id,
-                "question_id": "candy-v1",
+                "question_id": self.question["question_id"],
                 "round": 1,
                 **kwargs,
             },
         )
 
     def test_registered_question_and_page(self):
-        self.assertEqual(self.client.get("/modules/candy/").status_code, 200)
-        data = self.client.get("/modules/candy/api/question").json
-        self.assertEqual(set(data), {"question_id", "title", "prompt"})
+        self.assertEqual(self.client.get("/modules/abilities/").status_code, 200)
+        data = self.client.post("/modules/abilities/api/questions", json={"factory_id":"candy", "params":{}}).json
+        self.assertEqual(set(data), {"question_id", "factory_id", "version", "title", "prompt", "parameters"})
         self.assertNotIn("21", data["prompt"])
 
     def test_snapshot_grades_before_redaction_and_uses_one_call(self):
@@ -111,12 +113,12 @@ class CandyRoutesTests(unittest.TestCase):
         ]:
             with self.subTest(values=values):
                 self.assertEqual(self.prepare(**values).status_code, 400)
-        self.assertEqual(self.prepare(question_id="old").status_code, 409)
+        self.assertEqual(self.prepare(question_id="old").status_code, 410)
         key = self.prepare().json["context_id"]
         with patch.object(self.connections, "complete") as call:
             self.assertEqual(self.probe(key, question_id="old").status_code, 409)
             self.assertEqual(self.probe(key, round=0).status_code, 400)
-            self.client.delete("/modules/candy/api/contexts/" + key)
+            self.client.delete("/modules/abilities/api/contexts/" + key)
             self.assertEqual(self.probe(key).status_code, 410)
             call.assert_not_called()
 
@@ -186,16 +188,16 @@ class CandyRoutesTests(unittest.TestCase):
                     self.assertTrue(options["disable_tools"])
 
     def test_preferences_corruption_preserved_and_no_secrets(self):
-        path = self.app.extensions["config_store"].path("modules/candy/config.json")
+        path = self.app.extensions["config_store"].path("modules/abilities/config.json")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("{broken", encoding="utf-8")
         self.assertEqual(
-            self.client.get("/modules/candy/api/preferences").status_code, 400
+            self.client.get("/modules/abilities/api/preferences").status_code, 400
         )
         self.assertEqual(
             self.client.put(
-                "/modules/candy/api/preferences",
-                json={"schema_version": 1, "selected_mode": "api", "modes": {}},
+                "/modules/abilities/api/preferences",
+                json={"schema_version": 1, "selected_factory": "candy", "factory_options": {}, "selected_mode": "api", "modes": {}},
             ).status_code,
             400,
         )
@@ -203,7 +205,7 @@ class CandyRoutesTests(unittest.TestCase):
 
     def test_preferences_overrides_are_applied_without_copying_defaults(self):
         prefs = {
-            "schema_version": 1,
+            "schema_version": 1, "selected_factory": "candy", "factory_options": {},
             "selected_mode": "api",
             "modes": {
                 "api": {
@@ -215,12 +217,12 @@ class CandyRoutesTests(unittest.TestCase):
             },
         }
         self.assertEqual(
-            self.client.put("/modules/candy/api/preferences", json=prefs).status_code,
+            self.client.put("/modules/abilities/api/preferences", json=prefs).status_code,
             200,
         )
         self.assertNotIn(
             "model",
-            self.client.get("/modules/candy/api/preferences").json["modes"]["api"],
+            self.client.get("/modules/abilities/api/preferences").json["modes"]["api"],
         )
         key = self.prepare().json["context_id"]
         with patch.object(
@@ -232,7 +234,7 @@ class CandyRoutesTests(unittest.TestCase):
 
     def test_expiration_and_active_release(self):
         key = self.prepare().json["context_id"]
-        contexts = self.app.extensions["candy"].contexts
+        contexts = self.app.extensions["abilities"].contexts
         with contexts.use(key) as item:
             item["touched"] -= 2200
             contexts.clean()

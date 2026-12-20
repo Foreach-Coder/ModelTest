@@ -1,13 +1,13 @@
 import {mountLocalRuntime} from '/common/portal/static/js/local-runtime.mjs';
-import {requestJSON, loadConnections, connectionModels, inspectConnection} from '/common/portal/static/js/common.js';
-import {runCandyBatch, summarizeCandyResults, validateCandySettings, supportedConnections, displayMetric} from './candy-core.mjs';
+import {requestJSON, loadConnections, connectionModels} from '/common/portal/static/js/common.js';
+import {runAbilityBatch, summarizeAbilityResults, validateAbilitySettings, supportedConnections, displayMetric} from './abilities-core.mjs';
 
-const root = document.querySelector('#candy-page');
-const el = name => root.querySelector(`#candy-${name}`);
-const api = (path, method = 'GET', value) => requestJSON(`/modules/candy/api/${path}`, {
+const root = document.querySelector('#abilities-page');
+const el = name => root.querySelector(`#abilities-${name}`);
+const api = (path, method = 'GET', value) => requestJSON(`/modules/abilities/api/${path}`, {
   method, ...(value === undefined ? {} : {body: JSON.stringify(value)}),
 });
-const labels = {pending: '等待', running: '执行中', correct: '正确', incorrect: '错误', ungraded: '待判定', error: '调用失败', not_run: '未执行'};
+const labels = {pending: '等待', running: '执行中', correct: '正确', incorrect: '错误', ungraded: '无法判分', timeout: '超时', grading_error: '判题失败', error: '调用失败', not_run: '未执行'};
 const modes = {api: 'API', codex: 'Codex', dsh: 'DeepSeek Harness'};
 const local = mountLocalRuntime(el("settings"),requestJSON,{model:el("model"),models:el("models"),desktop:el("desktop")});
 let preferences;
@@ -20,6 +20,100 @@ let disposed = false;
 let selectionVersion = 0;
 let modeVersion = 0;
 let preferencesReady = false;
+let factories = [];
+let factoryId = '';
+let fields = [];
+let question = null;
+let questionVersion = 0;
+
+function releasePreview(id) {
+  if (!id) return;
+  return fetch(`/modules/abilities/api/questions/${encodeURIComponent(id)}`, {method: 'DELETE', keepalive: true}).catch(() => {});
+}
+
+function factoryOptions() {
+  return Object.fromEntries(fields.map(({descriptor, input}) => [descriptor.name,
+    descriptor.type === 'integer' ? (input.value === '' ? null : Number(input.value)) : input.value]));
+}
+
+function rememberFactory() {
+  if (preferences && factoryId) preferences.factory_options[factoryId] = factoryOptions();
+}
+
+function updateFieldVisibility() {
+  const values = factoryOptions();
+  fields.forEach(({descriptor, input, label}) => {
+    label.hidden = !Object.entries(descriptor.visible_when || {}).every(([key, value]) => values[key] === value);
+    input.disabled = label.hidden;
+  });
+}
+
+function renderFactory() {
+  fields = [];
+  el('parameters').replaceChildren();
+  const selected = factories.find(factory => factory.id === factoryId);
+  const values = preferences.factory_options[factoryId] || {};
+  for (const descriptor of selected?.parameters || []) {
+    const label = document.createElement('label');
+    label.className = 'field';
+    const title = document.createElement('span');
+    title.textContent = descriptor.label;
+    const input = document.createElement(descriptor.type === 'select' ? 'select' : 'input');
+    input.id = `abilities-param-${descriptor.name}`;
+    if (descriptor.type === 'select') {
+      input.replaceChildren(...descriptor.options.map(option => new Option(option.label, option.value)));
+    } else {
+      input.type = 'number'; input.step = '1';
+      input.min = descriptor.min; input.max = descriptor.max;
+      input.required = descriptor.required === true;
+    }
+    input.value = values[descriptor.name] ?? descriptor.default ?? '';
+    input.addEventListener('change', () => {
+      if (running || disposed) return;
+      rememberFactory(); updateFieldVisibility();
+      return refreshQuestion();
+    });
+    label.append(title, input);
+    fields.push({descriptor, input, label});
+    el('parameters').append(label);
+  }
+  updateFieldVisibility();
+}
+
+function questionMetadata(value) {
+  const factory = factories.find(item => item.id === value.factory_id);
+  const parameters = Object.entries(value.parameters || {}).map(([key, entry]) => {
+    const descriptor = factory?.parameters.find(item => item.name === key);
+    const label = descriptor?.label || key;
+    const shown = descriptor?.options?.find(option => option.value === entry)?.label ?? displayMetric(entry);
+    return `${label}：${shown}`;
+  });
+  return [value.title, value.version ? `版本 ${value.version}` : '', ...parameters].filter(Boolean).join(' · ');
+}
+
+async function refreshQuestion() {
+  if (running || disposed || !preferencesReady) return;
+  const version = ++questionVersion;
+  releasePreview(question?.question_id);
+  question = null;
+  el('question').textContent = '';
+  el('question-meta').textContent = '正在选题…';
+  el('start').disabled = true;
+  showError(null);
+  rememberFactory();
+  try {
+    const created = await api('questions', 'POST', {factory_id: factoryId, params: factoryOptions()});
+    if (version !== questionVersion || disposed) {releasePreview(created.question_id); return;}
+    question = created;
+    el('question').textContent = created.prompt;
+    el('question-meta').textContent = questionMetadata(created);
+  } catch (error) {
+    if (version === questionVersion && !disposed) {showError(error); el('question-meta').textContent = '选题失败';}
+  } finally {
+    if (version === questionVersion && !disposed) el('start').disabled = running || !preferencesReady || !question;
+  }
+}
+
 
 function showError(error) {
   el('error').hidden = !error;
@@ -47,11 +141,13 @@ function rememberForm() {
 async function savePreferences() {
   if (!preferencesReady) throw new Error('配置未能读取，请刷新页面后重试');
   rememberForm();
-  await api('preferences', 'PUT', preferences);
+  rememberFactory();
+  preferences.selected_factory = factoryId;
+  await api('preferences', 'PUT', {schema_version: 1, selected_factory: factoryId, factory_options: preferences.factory_options, selected_mode: mode, modes: preferences.modes});
 }
 
 async function updateConnection() {
-  const version = ++selectionVersion;
+  ++selectionVersion;
   const record = records.find(item => item.id === el('connection').value);
   el('model').placeholder = record?.defaults.model || '请选择模型';
   el('models').replaceChildren();
@@ -72,7 +168,7 @@ async function refreshConnections(selected = el('connection').value) {
 }
 
 async function selectMode(nextMode) {
-  if (running) return;
+  if (running || disposed) return;
   const version=++modeVersion;
   rememberForm();
   mode = nextMode;
@@ -103,8 +199,9 @@ async function selectMode(nextMode) {
 function setRunning(value) {
   running = value;
   el('settings').disabled = value;
+  el('question-settings').disabled = value;
   root.querySelectorAll('[data-mode]').forEach(button => {button.disabled = value;});
-  el('start').disabled = value || !preferencesReady;
+  el('start').disabled = value || !preferencesReady || !question;
   el('stop').disabled = !value;
 }
 
@@ -119,10 +216,10 @@ function details(title, text) {
 }
 
 function renderProgress(snapshot) {
-  const summary = summarizeCandyResults(snapshot.results, snapshot.plannedRounds);
+  const summary = summarizeAbilityResults(snapshot.results, snapshot.plannedRounds);
   el('progress').textContent = stop ? '当前轮结束后停止' : `${summary.completedRounds} / ${summary.plannedRounds}`;
   el('summary').replaceChildren();
-  const metrics = [['已完成 / 计划', `${summary.completedRounds} / ${summary.plannedRounds}`], ['正确率', summary.correctRate === null ? '—' : `${(summary.correctRate * 100).toFixed(1)}%`], ...Object.entries(summary.counts).map(([status, count]) => [labels[status], count])];
+  const metrics = [['已完成 / 计划', `${summary.completedRounds} / ${summary.plannedRounds}`], ['正确率（已判题）', summary.correctRate === null ? '—' : `${(summary.correctRate * 100).toFixed(1)}%`], ...Object.entries(summary.counts).map(([status, count]) => [labels[status], count])];
   for (const [label, value] of metrics) {
     const item = document.createElement('div');
     const name = document.createElement('span');
@@ -185,10 +282,10 @@ el('stop').addEventListener('click', () => {
 });
 el('form').addEventListener('submit', async event => {
   event.preventDefault();
-  if (running || !preferencesReady) return;
+  if (running || disposed || !preferencesReady || !question) return;
   showError(null);
   const options = optionsFromForm();
-  const valid = validateCandySettings({rounds: options.rounds, timeoutSeconds: options.timeout});
+  const valid = validateAbilitySettings({rounds: options.rounds, timeoutSeconds: options.timeout});
   if (!valid.valid) return showError(new Error('轮数或超时无效'));
   if (mode==='api' && !options.connection_id) return showError(new Error('请选择连接'));
   stop = false;
@@ -196,16 +293,16 @@ el('form').addEventListener('submit', async event => {
   el('progress').textContent = '准备中';
   try {
     await savePreferences();
-    const question = await api('question');
-    if (disposed) return;
+    if (disposed || stop) return;
     const prepared = await api('contexts', 'POST', {...options, mode, question_id: question.question_id});
     contextId = prepared.context_id;
     if (disposed) return;
     el('batch-question').textContent = prepared.question.prompt;
+    el('batch-meta').textContent = questionMetadata(prepared.question);
     const model = typeof prepared.summary.model === 'string' ? prepared.summary.model : [prepared.summary.model?.provider,prepared.summary.model?.model,prepared.summary.model?.reasoning_effort].filter(Boolean).join(' · ') || '跟随桌面版';
     el('batch-label').textContent = [modes[prepared.summary.mode],prepared.summary.mode==='api'?prepared.summary.connection_name:'',model].filter(Boolean).join(' · ');
     el('results').hidden = false;
-    const result = await runCandyBatch({
+    const result = await runAbilityBatch({
       rounds: options.rounds,
       probe: ({round}) => api('probe', 'POST', {context_id: contextId, round, question_id: prepared.question.question_id}),
       shouldStop: () => stop || disposed,
@@ -232,25 +329,44 @@ window.addEventListener('pageshow', event => {
 });
 window.addEventListener('pagehide', () => {
   disposed = true;
+  ++questionVersion;
+  releasePreview(question?.question_id);
+  question = null;
   local.dispose();
   stop = true;
-  if (contextId) fetch(`/modules/candy/api/contexts/${encodeURIComponent(contextId)}`, {method: 'DELETE', keepalive: true}).catch(() => {});
+  if (contextId) fetch(`/modules/abilities/api/contexts/${encodeURIComponent(contextId)}`, {method: 'DELETE', keepalive: true}).catch(() => {});
 });
+
+el('factory').addEventListener('change', () => {
+  if (running || disposed || !preferencesReady) return;
+  rememberFactory();
+  factoryId = el('factory').value;
+  renderFactory();
+  return refreshQuestion();
+});
+el('refresh-question').addEventListener('click', refreshQuestion);
 
 async function initialize() {
   try {
-    preferences = await api('preferences');
+    const loaded = await Promise.all([api('preferences'), api('factories')]);
+    if (disposed) return;
+    preferences = loaded[0]; factories = loaded[1].factories;
+    factoryId = preferences.selected_factory;
+    el('factory').replaceChildren(...factories.map(factory => new Option(factory.name, factory.id)));
+    el('factory').value = factoryId;
+    renderFactory();
     mode = preferences.selected_mode;
-    const question = await api('question');
-    el('question').textContent = question.prompt;
-    // Restore before enabling persistence: an unreadable file never gets default values written over it.
+    // Restore before persistence: unreadable preferences must never be overwritten.
     await selectMode(mode);
+    if (disposed) return;
     preferencesReady = true;
-    el('start').disabled = false;
+    el('question-settings').disabled = false;
+    await refreshQuestion();
   } catch (error) {
     preferencesReady = false;
     el('settings').disabled = true;
-    showError(error);
+    el('question-settings').disabled = true;
+    if (!disposed) showError(error);
   }
 }
 initialize();
