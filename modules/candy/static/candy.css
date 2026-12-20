@@ -1,0 +1,16 @@
+#candy-page .card { margin-bottom: 24px; }
+#candy-page .filters { margin-bottom: 28px; }
+#candy-page fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+#candy-page .candy-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+#candy-page .candy-connect { display: flex; align-items: center; gap: 8px; margin-bottom: 22px; }
+#candy-page .candy-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+#candy-page summary { cursor: pointer; padding: 10px 0; }
+#candy-page pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.8; max-height: 480px; overflow: auto; }
+#candy-page .candy-summary { display: flex; flex-wrap: wrap; gap: 18px 32px; padding: 24px 0; }
+#candy-page .candy-summary strong { display: block; font-size: 24px; margin-top: 6px; }
+#candy-page .candy-summary span { color: var(--muted); }
+#candy-page td details { min-width: 180px; max-width: 540px; }
+#candy-page td pre { min-width: 280px; }
+#candy-page .state-correct { color: #17613d; }
+#candy-page .state-incorrect, #candy-page .state-error { color: #b3261e; }
+@media(max-width: 800px) { #candy-page .candy-grid { grid-template-columns: 1fr; } #candy-page .card { padding: 20px; } }

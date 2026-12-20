@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>连接管理 · ModelTest</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="./"><span class="brand-mark">M<span>t</span></span><span><strong>ModelTest</strong><small>一站式模型测试</small></span></a>
+    <div class="nav-label">测试模块</div>
+    <nav aria-label="测试模块">
+      <button class="nav-item" data-preview-nav><span class="nav-symbol">◎</span>模型指纹测试 <span class="nav-detail">Dubias</span></button>
+      <button class="nav-item" data-preview-nav><span class="nav-symbol">◇</span>糖果测试</button>
+    </nav>
+    <div class="nav-label nav-label-tools">通用工具</div>
+    <nav aria-label="通用工具"><a class="nav-item active" href="./" aria-current="page"><span class="nav-symbol">⌘</span>连接管理<span class="nav-dot"></span></a></nav>
+
+  </aside>
+  <div class="shell">
+
+    <main>
+      <section class="page-heading"><div class="title-group"><h1>连接管理</h1><span class="preview-badge">预览</span></div><button id="add" class="button primary"><span class="plus">＋</span>新建连接</button></section>
+      <section class="connection-panel" aria-label="连接列表">
+        <div class="panel-top"><div><h2>全部连接 <span id="total" class="number-badge"></span></h2></div><div class="search-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input id="search" type="search" aria-label="搜索连接" placeholder="搜索名称或地址"></div></div>
+        <div class="filters" role="group" aria-label="连接类型筛选"><button class="filter active" data-filter="all" aria-pressed="true">全部</button><button class="filter" data-filter="api" aria-pressed="false">API</button><button class="filter" data-filter="codex" aria-pressed="false">Codex</button><button class="filter" data-filter="dsh" aria-pressed="false">DeepSeek Harness</button></div>
+        <div class="table-scroll"><table><thead><tr><th>连接</th><th>默认模型</th><th>状态</th><th>启用</th><th class="actions-heading">操作</th></tr></thead><tbody id="rows"></tbody></table></div>
+        <div id="empty" class="empty" hidden><div>⌕</div><h3>没有找到连接</h3></div>
+        <div class="panel-footer"><span id="shown"></span></div>
+      </section>
+    </main>
+
+  </div>
+
+  <dialog id="editor" class="drawer" aria-labelledby="editor-title">
+    <form id="connection-form">
+      <header class="drawer-heading"><h2 id="editor-title">新建连接</h2><button class="icon-button" type="button" id="close-editor" aria-label="关闭编辑">×</button></header>
+      <div class="drawer-content">
+        <label class="field"><span>连接类型</span><select id="type"><option value="api">API</option><option value="codex">Codex</option><option value="dsh">DeepSeek Harness</option></select></label>
+        <label class="field"><span>连接名称 <b>*</b></span><input id="name" required maxlength="80" placeholder="连接名称" autocomplete="off"></label>
+        <div id="api-fields">
+          <label class="field"><span>API 协议</span><select id="protocol"><option value="responses">OpenAI Responses</option><option value="chat_completions">OpenAI Chat Completions</option><option value="messages">Anthropic Messages</option><option value="gemini">Gemini</option></select></label>
+          <label class="field"><span>Base URL <b>*</b></span><input id="base-url" type="url" placeholder="http://127.0.0.1:8080/v1" autocomplete="off"></label>
+          <label class="field"><span>API Key <span id="key-state" class="field-tag">未设置</span></span><div class="input-action"><input id="api-key" type="password" placeholder="输入 API Key" autocomplete="off"><button id="toggle-key" class="text-button" type="button" aria-label="显示输入的密钥">显示</button></div></label>
+          <label id="clear-key-row" class="check-row" hidden><input id="clear-key" type="checkbox">清除已保存的密钥</label>
+        </div>
+        <div id="local-fields" hidden><label class="field"><span id="path-label">程序路径（可选）</span><div class="input-action"><input id="path" placeholder="自动检测" autocomplete="off"><button id="detect" class="text-button" type="button">自动检测</button></div></label><div id="dsh-defaults" class="setting-row" hidden><span>模型与推理强度</span><span>跟随桌面版</span></div></div>
+        <section id="model-fields" class="defaults"><label class="field"><span>默认模型（可选）</span><div class="input-action"><input id="model" placeholder="输入模型名称" autocomplete="off"><button id="models" class="text-button" type="button">获取列表</button></div></label><label class="field"><span>默认推理强度（可选）</span><input id="effort" list="effort-options" placeholder="默认" autocomplete="off"></label><datalist id="effort-options"><option value="low"><option value="medium"><option value="high"><option value="xhigh"></datalist></section>
+        <label class="enabled-row"><span><strong>启用连接</strong></span><input id="enabled" type="checkbox" role="switch" checked></label>
+        <p id="form-feedback" class="form-feedback" role="status" hidden></p>
+      </div>
+      <footer class="drawer-footer"><button id="inspect" class="button secondary" type="button">检查连接</button><div><button id="cancel-editor" class="button quiet" type="button">取消</button><button class="button primary" type="submit">保存连接</button></div></footer>
+    </form>
+  </dialog>
+  <dialog id="delete-dialog" class="confirm" aria-labelledby="delete-title"><div class="delete-icon">×</div><h2 id="delete-title">删除连接？</h2><p id="delete-description"></p><div class="confirm-actions"><button id="cancel-delete" class="button secondary">取消</button><button id="confirm-delete" class="button danger">删除连接</button></div></dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{% extends 'portal/base.html' %}
+{% block title %}模型指纹测试 · ModelTest{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('portal.static', filename='css/model-picker.css') }}"><link rel="stylesheet" href="{{ url_for('dubias.static',filename='dubias.css') }}">{% endblock %}
+{% block content %}
+<header class="page-heading"><h1>模型指纹测试</h1></header>
+<div id="dubias">
+<div class="filters tabs"><button class="filter" data-tab="test" aria-pressed="true">指纹测试</button><button class="filter" data-tab="bank" aria-pressed="false">指纹库查看</button></div>
+<div id="test-panel" class="panel">
+<div class="filters modes">{% for id,name in [('manual','手动测试'),('api','API 自动测试'),('codex','Codex 自动测试'),('dsh','DeepSeek Harness 自动测试')] %}<button class="filter" data-mode="{{id}}" aria-pressed="{{'true' if id=='manual' else 'false'}}">{{name}}</button>{% endfor %}</div>
+<div id="automatic" hidden>
+<div class="toolbar" id="api-connections"><label class="field connection" for="connection"><span>连接</span><select id="connection" aria-label="连接"></select></label><a class="button text" href="{{ url_for('connections.index') }}">新建连接</a><button class="button" id="inspect">检查连接</button></div>
+<div class="parameter-grid"><div class="field" id="model-field"><label for="model">模型</label><div class="model-picker"><input id="model" placeholder="选择或输入模型" autocomplete="off"><span class="model-picker-arrow" aria-hidden="true"></span><select id="model-list" aria-label="选择模型" title="选择模型" hidden></select><button class="model-picker-refresh" id="models" type="button" aria-label="刷新模型" title="刷新模型"><span aria-hidden="true">↻</span></button></div></div><label class="field" id="effort-field" for="effort"><span>推理强度</span><select id="effort"></select></label><p id="desktop" hidden>模型和推理强度：跟随桌面版</p><label class="field" for="concurrency"><span>并发数</span><input id="concurrency" type="number" min="1" max="3" value="3"></label><label class="field" id="retries-field" for="retries"><span>每题失败重试</span><input id="retries" type="number" min="0" max="3" value="1"></label><label class="field" for="timeout"><span id="timeout-label">响应超时（秒）</span><input id="timeout" type="number" min="1" max="600" value="120"></label><label class="field" id="stream-field" for="stream"><span>响应方式</span><select id="stream"><option value="false">JSON</option><option value="true">SSE</option></select></label></div>
+</div>
+<div id="manual"><div class="toolbar"><h2>挑战与回答</h2><button class="button" id="regenerate">重新生成</button></div><div id="challenges"></div></div>
+<div class="actions"><button class="button primary" id="start">开始检测</button></div>
+<p id="progress" role="status" aria-live="polite"></p><p class="error" id="error" role="alert"></p><div id="connection-status" class="muted"></div>
+</div>
+<section class="panel" id="result" hidden aria-live="polite"></section>
+<div class="panel" id="bank-panel" hidden><div class="toolbar"><div class="filters"><input id="search" placeholder="搜索名称、标识或家族" aria-label="搜索指纹库"><select id="family" aria-label="家族"><option value="">全部家族</option></select></div><div class="actions"><button class="button" id="refresh-bank">刷新列表</button><button class="button primary" id="update-bank">更新指纹库</button></div></div><p id="bank-info" class="muted"></p><p id="bank-error" class="error" role="alert"></p><details id="bank-details" hidden><summary>错误详情</summary><pre></pre></details><div class="table-wrap"><table><thead><tr><th>模型</th><th>标识</th><th>家族</th></tr></thead><tbody id="bank-rows"></tbody></table></div><details class="source"><summary>指纹库来源</summary><div class="split"><input id="source" aria-label="指纹库来源" placeholder="默认来源"><button class="button" id="save-source">保存</button></div></details></div>
+</div>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('portal.static',filename='js/model-picker.js') }}"></script><script type="module" src="{{ url_for('dubias.static',filename='dubias.js') }}"></script>{% endblock %}
