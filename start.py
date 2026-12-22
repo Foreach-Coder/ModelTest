@@ -8,7 +8,7 @@ import sys
 import venv
 
 ROOT = Path(__file__).resolve().parent
-IMPORT_CHECK = 'import flask, lmfpd, httpx, numpy'
+IMPORT_CHECK = 'import flask, lmfpd, httpx, numpy, yaml'
 
 
 def environment_python(environment):

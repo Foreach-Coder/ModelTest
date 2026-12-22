@@ -109,8 +109,10 @@ class ConnectionService:
             from .codex import discover_codex
             config={'path':discover_codex(path).path}
         else:
-            from .dsh import discover_dsh, _desktop_model_selection, _dsh_home
-            config={'path':discover_dsh(path).path,'desktop_model':_desktop_model_selection(_dsh_home())}
+            from .dsh import discover_dsh, desktop_configuration, _dsh_home
+            runtime=discover_dsh(path)
+            model, provider_patch=desktop_configuration(_dsh_home())
+            config={'path':runtime.path,'desktop_model':model,'desktop_provider_patch':provider_patch}
         return ConnectionSnapshot('', 'Codex' if kind=='codex' else 'DeepSeek Harness', kind, freeze(config), freeze({}))
 
     def capabilities(self,snapshot):
@@ -170,5 +172,5 @@ class ConnectionService:
             result = complete(snapshot.config.get('path', ''), model, effort, prompt, timeout, options, **transport_options)
         else:
             from .dsh import complete
-            result = complete(snapshot.config.get('path', ''), prompt, timeout, options, model_selection=snapshot.config.get('desktop_model'), **transport_options)
+            result = complete(snapshot.config.get('path', ''), prompt, timeout, options, model_selection=snapshot.config.get('desktop_model'), provider_patch=snapshot.config.get('desktop_provider_patch', ()), **transport_options)
         return {**result, 'elapsed_seconds': time.monotonic() - started}

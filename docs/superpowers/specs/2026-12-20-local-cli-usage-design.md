@@ -21,6 +21,20 @@ Common 新增无状态本机接口：POST `/common/runtime/<kind>/status`，POST
 
 `ConnectionService.resolve_local(kind, path='') -> ConnectionSnapshot` 用既有 discover 函数解析并冻结实际程序路径；DSH 同时冻结桌面模型。后续 inspect/list_models/complete 复用通用调用契约，保持 cancellation/严格完成/用量/超时清理语义。API 仍通过 resolve(connection_id)。
 
+### DSH 自定义 provider
+
+Common 从 `$DSH_HOME/profiles/desktop/cordis.patch.yml`（默认 `~/.dsh`）一次读取桌面模型及所选 provider 定义，分别保存在私有快照的 `desktop_model`、`desktop_provider_patch`。Dubias 与模型能力测试通过相同的 `complete` 接口调用，无模块专用的配置解析逻辑。
+
+- 支持桌面 `llm-pi-ai.config.providers` 字典，以及插入的 `@deepseek-ai/dsh-llm-pi-ai/provider` 条目；只带入当前 provider 的配置，保留协议、地址、凭据引用、模型、兼容参数、请求头等字段。
+- YAML 按安全数据解析，`off` 等推理级别按文本处理。无关桌面配置中的 `!!js` 不执行也不传递；所选 provider 包含动态表达式、循环引用或不支持的类型时明确报错，错误不包含源文件片段。
+- 每次请求写入短期 headless patch；保留临时工作目录、工具禁用、超时清理。既有桌面配置、headless 配置和凭据文件不修改，不整份加载桌面插件或 MCP。
+- 批次内使用冻结的桌面模型和 provider 配置；状态、准备和结果接口不返回 provider 私有字段。DSH 原生的全局 home 配置继续由 headless 继承，凭据仍由 DSH 在调用时解析，不复制到 ModelTest 配置。
+- 全局 home 配置或凭据在 DSH 自身的读取时机生效；它们不属于本次桌面 provider 快照。桌面 provider 修改在重新开始测试后生效。
+
+回归覆盖 Dubias、糖果、Countdown 的实际请求路径和批次快照。可在 PowerShell 设置 `$env:MODELTEST_RUN_DSH_INTEGRATION='1'` 后运行 `.venv\Scripts\python.exe -m unittest discover -s tests -p test_dsh_integration.py -v`，使用已安装 DSH、临时 DSH_HOME 和本机模拟网关验证两种 provider 配置的请求及凭据引用；测试关闭临时环境内的遥测，不访问外部模型，不读取用户凭据。常规测试默认跳过此安装环境检查。
+
+配置来源：[DSH provider 文档](https://github.com/DeepSeek-ai/DeepSeek-Harness/blob/master/docs/user/guide/providers.md)、[llm-pi-ai 配置参考](https://github.com/DeepSeek-ai/DeepSeek-Harness/blob/master/packages/llm/llm-pi-ai/README.md)。
+
 自动测试请求显式 mode；API 使用 connection_id，CLI 使用 path，不把 CLI connection_id 当作运行入口。批次内路径和桌面模型不得再次随发现结果变化。
 
 ## 兼容与验证

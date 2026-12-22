@@ -22,7 +22,7 @@ class LocalRuntimeTests(unittest.TestCase):
         for body in ({'path':3},{'path':'a\u0000b'},{'extra':1}):
             self.assertEqual(self.client.post('/common/runtime/codex/status',json=body).status_code,400)
     def test_local_snapshot_and_both_modules_without_connections(self):
-        with patch('common.connections.codex.discover_codex',return_value=Mock(path='C:/fixture/codex.exe')),patch('common.connections.dsh.discover_dsh',return_value=Mock(path='C:/fixture/dsh.cmd')),patch('common.connections.dsh._desktop_model_selection',return_value={'model':'desktop'}),patch.object(self.service,'inspect',return_value={'available':True}),patch('modules.dubias.bank.Bank.load',return_value=Mock(built_at='fixture')):
+        with patch('common.connections.codex.discover_codex',return_value=Mock(path='C:/fixture/codex.exe')),patch('common.connections.dsh.discover_dsh',return_value=Mock(path='C:/fixture/dsh.cmd')),patch('common.connections.dsh.desktop_configuration',return_value=({'model':'desktop'}, [])),patch.object(self.service,'inspect',return_value={'available':True}),patch('modules.dubias.bank.Bank.load',return_value=Mock(built_at='fixture')):
             for kind in ('codex','dsh'):
                 snapshot=self.service.resolve_local(kind)
                 self.assertTrue(snapshot.config['path'].startswith('C:/fixture/'))

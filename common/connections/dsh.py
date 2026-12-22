@@ -13,6 +13,8 @@ from pathlib import Path
 
 from .cancellation import check_cancelled, communicate, CompletionCancelledError
 from .errors import CompletionFailureDetails, StructuredCompletionError
+from .dsh_config import (EFFORTS as _EFFORTS, MODEL_PATTERN as _MODEL_PATTERN,
+                         desktop_configuration, dump_provider_patch)
 
 DSH_VERSION_TIMEOUT = 15
 _VERSION_PATTERN = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?")
@@ -83,10 +85,6 @@ def discover_dsh(explicit_path: str = "") -> DshRuntime:
     raise DshUnavailableError("未找到 dsh.cmd，请确认已安装 DeepSeek Harness 桌面版")
 
 
-_EFFORTS = ("off", "minimal", "low", "medium", "high", "max", "xhigh")
-_MODEL_PATTERN = re.compile(r"[A-Za-z0-9._/-]{1,128}")
-
-
 def _dsh_home() -> Path:
     configured = os.environ.get("DSH_HOME", "").strip()
     if configured:
@@ -95,33 +93,7 @@ def _dsh_home() -> Path:
 
 
 def _desktop_model_selection(home: Path):
-    try:
-        lines = (home / "profiles" / "desktop" / "cordis.patch.yml").read_text(
-            encoding="utf-8").splitlines()
-    except (OSError, UnicodeError):
-        return None
-    inside = False
-    values = {}
-    for line in lines:
-        stripped = line.strip()
-        if re.fullmatch(r"-\s*id:\s*agent-default-model", stripped):
-            inside = True
-            continue
-        if inside and re.fullmatch(r"-\s*id:.*", stripped):
-            break
-        if not inside:
-            continue
-        match = re.fullmatch(r"(provider|model|reasoningEffort):\s*(.+)", stripped)
-        if match:
-            values[match.group(1)] = match.group(2).strip().strip("'\"")
-    provider, model = values.get("provider", ""), values.get("model", "")
-    if _MODEL_PATTERN.fullmatch(provider) is None or _MODEL_PATTERN.fullmatch(model) is None:
-        return None
-    effort = values.get("reasoningEffort", "")
-    return {
-        "provider": provider, "model": model,
-        "reasoning_effort": effort if effort in _EFFORTS else None,
-    }
+    return desktop_configuration(home)[0]
 
 
 def _signed_in(home: Path) -> bool:
@@ -186,7 +158,7 @@ _DISABLED_TOOL_IDS = (
 )
 
 
-def _patch_text(model) -> str:
+def _patch_text(model, provider_patch=()) -> str:
     """Build the fixed patch that restores credentials, keeps read-only access,
     and disables tools that could read files, run commands, or use the network.
     """
@@ -208,7 +180,7 @@ def _patch_text(model) -> str:
               "        approval: never", "    defaultPreset: modeltest-benchmark"]
     for tool_id in _DISABLED_TOOL_IDS:
         lines += [f"- id: {tool_id}", "  disabled: true"]
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines) + "\n" + dump_provider_patch(provider_patch)
 
 
 def _dsh_args(runtime: DshRuntime, patch_path) -> list[str]:
@@ -418,15 +390,18 @@ def _terminate_process_tree(process) -> object:
 
 _CURRENT_DESKTOP = object()
 
-def _execute_dsh_completion(dsh_path: str, prompt: str, timeout: int, *, model_selection=_CURRENT_DESKTOP, cancel_event=None) -> tuple[str, str]:
+def _execute_dsh_completion(dsh_path: str, prompt: str, timeout: int, *, model_selection=_CURRENT_DESKTOP, provider_patch=(), cancel_event=None) -> tuple[str, str]:
     """Execute one isolated, read-only DeepSeek Harness challenge."""
     check_cancelled(cancel_event)
     runtime = discover_dsh(dsh_path)
-    model = _desktop_model_selection(_dsh_home()) if model_selection is _CURRENT_DESKTOP else dict(model_selection) if model_selection is not None else None
+    if model_selection is _CURRENT_DESKTOP:
+        model, provider_patch = desktop_configuration(_dsh_home())
+    else:
+        model = dict(model_selection) if model_selection is not None else None
     with tempfile.TemporaryDirectory(prefix='modeltest-dsh-') as directory:
         root = Path(directory)
         patch_path = root / 'profile.patch.yml'
-        patch_path.write_text(_patch_text(model), encoding='utf-8')
+        patch_path.write_text(_patch_text(model, provider_patch), encoding='utf-8')
         workspace = root / 'workspace'
         workspace.mkdir()
         args = _dsh_args(runtime, patch_path)
@@ -487,13 +462,13 @@ def request_strict_dsh_completion(
     return {'text': answer, 'usage': _step_usage(stdout), 'transport_session_id': session_id}
 
 
-def complete(path, prompt, timeout, options, *, model_selection=None, cancel_event=None):
+def complete(path, prompt, timeout, options, *, model_selection=None, provider_patch=(), cancel_event=None):
     unsupported = set(options) - {'strict_completion', 'reject_tool_events', 'isolated_workspace', 'disable_tools'}
     if unsupported:
         raise ValueError('DSH 不支持执行选项：' + ', '.join(sorted(unsupported)))
     if options.get('isolated_workspace') is False or options.get('disable_tools') is False:
         raise ValueError('DSH 当前执行器必须隔离工作目录并禁用工具')
-    answer, stdout = _execute_dsh_completion(path, prompt, timeout, model_selection=model_selection, **{} if cancel_event is None else {'cancel_event': cancel_event})
+    answer, stdout = _execute_dsh_completion(path, prompt, timeout, model_selection=model_selection, provider_patch=provider_patch, **{} if cancel_event is None else {'cancel_event': cancel_event})
     details = CompletionFailureDetails(text=answer or None, usage=_step_usage(stdout))
     if options.get('strict_completion'):
         for line in stdout.splitlines():

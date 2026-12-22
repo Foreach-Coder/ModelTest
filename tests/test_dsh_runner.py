@@ -445,7 +445,7 @@ class DshExecutionTests(unittest.TestCase):
         )
         self.model = None
         self.selection = self.enterContext(patch(
-            "common.connections.dsh._desktop_model_selection", side_effect=lambda home: self.model
+            "common.connections.dsh.desktop_configuration", side_effect=lambda home: (self.model, [])
         ))
         # create=True keeps this double available while the implementation is missing.
         self.terminate = self.enterContext(

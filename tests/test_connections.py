@@ -22,14 +22,14 @@ class ConnectionTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(),before)
     def test_dsh_snapshot_freezes_desktop_selection(self):
         from common.connections import dsh
-        with patch.object(dsh,'discover_dsh',return_value=Mock(path='dsh.cmd')), patch.object(dsh,'_desktop_model_selection',return_value={'provider':'deepseek-account','model':'first','reasoning_effort':'high'}):
+        with patch.object(dsh,'discover_dsh',return_value=Mock(path='dsh.cmd')), patch.object(dsh,'desktop_configuration',return_value=({'provider':'deepseek-account','model':'first','reasoning_effort':'high'}, [])):
             snapshot=self.service.resolve_local('dsh')
         self.assertEqual(snapshot.config['desktop_model']['model'],'first')
         with patch.object(dsh,'_execute_dsh_completion',return_value=('answer','')) as execute:
             self.service.complete(snapshot,'prompt')
         self.assertEqual(execute.call_args.kwargs['model_selection']['model'],'first')
     def test_dsh_capabilities_do_not_claim_unsupported_options(self):
-        with patch('common.connections.dsh.discover_dsh',return_value=Mock(path='dsh.cmd')),patch('common.connections.dsh._desktop_model_selection',return_value=None): snapshot=self.service.resolve_local('dsh')
+        with patch('common.connections.dsh.discover_dsh',return_value=Mock(path='dsh.cmd')),patch('common.connections.dsh.desktop_configuration',return_value=(None, [])): snapshot=self.service.resolve_local('dsh')
         self.assertNotIn('ephemeral',self.service.capabilities(snapshot)['execution_options'])
     def test_route_validation(self):
         for path in ['/../escape','/x']:
