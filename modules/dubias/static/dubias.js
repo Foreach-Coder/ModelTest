@@ -229,7 +229,7 @@ function renderBank() {
   const family = $('family').value;
   const rows = bank.models.filter(model => (!family || model.family === family)
     && [model.id, model.name, model.family, model.family_name].some(value => value.toLowerCase().includes(query)));
-  $('bank-info').textContent = `${rows.length} 个匹配 · 共 ${bank.model_count} 个模型 · ${bank.bank_built_at || '—'}`;
+  $('bank-info').textContent = `${rows.length} 个匹配 · 共 ${bank.model_count} 个模型 · ${bank.bank_built_at || '—'}${bank.update_message ? ` · ${bank.update_message}` : ''}`;
   $('bank-rows').replaceChildren(...rows.map(model => {
     const row = document.createElement('tr');
     for (const value of [model.name, model.id, model.family_name]) {

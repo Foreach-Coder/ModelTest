@@ -149,6 +149,18 @@ test('persisted pageshow reloads the page without reviving the old instance',asy
  assert.deepEqual(JSON.parse(analyze.options.body).outputs,[{challenge_id:'1'}]);
 });
 
+test('bank update shows offline fallback feedback alongside the actual version',async()=>{
+ const page=await failedPreferencesPage(async(url)=>{
+  if(url.endsWith('/preferences'))throw Error('配置不可用');
+  return {models:[{id:'m',name:'Model',family:'f',family_name:'Family'}],model_count:1,
+   bank_built_at:'2026-12-22',update_source:'offline',update_message:'已使用内置离线包'};
+ });
+ await page.get('update-bank').onclick();
+ assert.match(page.get('bank-info').textContent,/已使用内置离线包/);
+ assert.match(page.get('bank-info').textContent,/2026-12-22/);
+ assert.equal(page.get('bank-rows').children.length,1);
+});
+
 
 test('API catalog keeps first model selectable including a one-item catalog',async()=>{
  for(const catalog of [[{id:'first',label:'First'}],[{id:'first',label:'First'},{id:'second',label:'Second'}]]) {

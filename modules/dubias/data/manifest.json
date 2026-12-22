@@ -1,0 +1,10 @@
+{
+  "sources": [
+    "https://lm.ikale.io/data/",
+    "https://cdn.jsdmirror.com/npm/lmfpd-data@latest/"
+  ],
+  "built_at": "2026-12-22T02:55:47.320Z",
+  "sdk_version": "0.4.0",
+  "bytes": 12921228,
+  "sha256": "eb80e86cad1f36ba304b40a62901e1bdead284c3620fc2ced2ff5b3d0f71b47d"
+}
