@@ -39,7 +39,8 @@ class Abilities:
         validate_options({k:v for k,v in payload.items() if k in FIELDS},mode)
         saved = prefs['modes'].get(mode,{})
         snapshot = (self.connections.resolve(payload.get('connection_id') or saved.get('connection_id'))
-                    if mode=='api' else self.connections.resolve_local(mode,payload.get('path',saved.get('path',''))))
+                    if mode=='api' else self.connections.resolve_local(mode,payload.get('path',saved.get('path','')),
+                        **({'model':payload.get('model',saved.get('model'))} if mode=='dsh' else {})))
         if mode != snapshot.type: raise ValueError('连接类型与测试模式不匹配')
         if mode == "api" and snapshot.config["protocol"] not in (
             "chat_completions",

@@ -177,3 +177,26 @@ test('API catalog keeps first model selectable including a one-item catalog',asy
   assert.equal(page.get('model').value,'first');
  }
 });
+
+test('DSH Dubias page submits and remembers the selected model',async()=>{
+ const page=await failedPreferencesPage(async(url,options)=>{
+  if(url.endsWith('/preferences')) return {schema_version:1,selected_mode:'dsh',modes:{},source:''};
+  if(url==='/common/runtime/dsh/status') return {available:true,path:'dsh.cmd',model:{provider:'gateway',model:'desktop'}};
+  if(url==='/common/runtime/dsh/models') return {models:[{id:'first'},{id:'desktop',is_default:true}]};
+  if(url.endsWith('/contexts')) throw Error('fixture stop after prepare');
+  return {};
+ });
+ assert.equal(page.get('model-field').hidden,false);
+ assert.equal(page.get('model').value,'desktop');
+ page.get('model-list').value='first';
+ page.get('model-list').handlers.change();
+ await page.get('models').onclick();
+ assert.equal(page.get('model').value,'first');
+ assert.equal(page.calls.filter(call=>call.url==='/common/runtime/dsh/models').length,2);
+ await page.get('start').onclick();
+ const prepared=JSON.parse(page.calls.find(call=>call.url.endsWith('/contexts')).options.body);
+ assert.equal(prepared.mode,'dsh');
+ assert.equal(prepared.model,'first');
+ const saved=JSON.parse(page.calls.find(call=>call.url.endsWith('/preferences') && call.options.method==='PUT').options.body);
+ assert.equal(saved.modes.dsh.model,'first');
+});

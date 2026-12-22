@@ -184,6 +184,88 @@ class DesktopProviderTests(unittest.TestCase):
         self.assertTrue(any(row.get('id') == 'deepseek-account' and row['disabled'] is False
                             for row in self.patches[0]))
 
+    def test_model_catalog_only_returns_current_provider_models_and_public_fields(self):
+        content = DESKTOP.replace('models:\n          - id: fixture-model',
+                                  'models:\n          - {id: second-model, name: Second}\n          - id: fixture-model')
+        self.desktop.write_text(content, encoding='utf-8')
+        response = self.client.post('/common/runtime/dsh/models', json={'path': ''})
+        self.assertEqual(response.status_code, 200, response.json)
+        self.assertEqual(response.json['models'], [
+            {'id': 'second-model', 'label': 'Second', 'is_default': False},
+            {'id': 'fixture-model', 'label': 'fixture-model', 'is_default': True},
+        ])
+        self.assertNotIn('private-header-value', response.get_data(as_text=True))
+        self.assertNotIn('FIXTURE_GATEWAY_KEY', response.get_data(as_text=True))
+
+    def test_model_override_reaches_both_modules_without_changing_desktop(self):
+        before = self.desktop.read_bytes()
+        with patch('modules.dubias.bank.Bank.load', return_value=Mock(built_at='fixture')), \
+             patch('lmfpd.generate_challenges', return_value=[{'id': '1', 'prompt': 'numbers', 'expected_count': 100}]), \
+             patch('common.connections.dsh.subprocess.Popen', side_effect=self.start_process):
+            for factory in ('dubias', 'candy', 'countdown'):
+                module = 'dubias' if factory == 'dubias' else 'abilities'
+                body = {'mode': 'dsh', 'model': 'second-model'}
+                probe = {}
+                if module == 'abilities':
+                    question = self.client.post('/modules/abilities/api/questions', json={
+                        'factory_id': factory, 'params': {}}).json
+                    body['question_id'] = probe['question_id'] = question['question_id']
+                    probe['round'] = 1
+                else:
+                    probe['challenge_id'] = '1'
+                response = self.client.post(f'/modules/{module}/api/contexts', json=body)
+                self.assertEqual(response.status_code, 200, response.json)
+                if module == 'abilities':
+                    self.assertEqual(response.json['summary']['model']['model'], 'second-model')
+                probe['context_id'] = response.json['context_id']
+                result = self.client.post(f'/modules/{module}/api/probe', json=probe)
+                self.assertEqual(result.status_code, 200, result.json)
+                row = next(row for row in self.patches[-1] if row.get('id') == 'agent-default-model')
+                self.assertEqual(row['config'], {'provider': 'codeagent2api', 'model': 'second-model'})
+                self.assert_provider(self.patches[-1])
+        self.assertEqual(self.desktop.read_bytes(), before)
+
+    def test_common_completion_accepts_model_override_and_rejects_invalid_ids(self):
+        snapshot = self.connections.resolve_local('dsh')
+        with patch('common.connections.dsh.subprocess.Popen', side_effect=self.start_process):
+            self.connections.complete(snapshot, 'fixture', model='second-model', options={})
+        row = next(row for row in self.patches[-1] if row.get('id') == 'agent-default-model')
+        self.assertEqual(row['config']['model'], 'second-model')
+        with patch('common.connections.dsh.subprocess.Popen') as start:
+            for value in ('bad\nmodel', 'x' * 129, 123):
+                with self.assertRaises(ValueError):
+                    self.connections.complete(snapshot, 'fixture', model=value, options={})
+            start.assert_not_called()
+
+    def test_native_provider_catalog_uses_its_config_and_preserves_current_fallback(self):
+        self.desktop.write_text('''
+- id: agent-default-model
+  config: {provider: deepseek-official, model: current-model}
+- id: llm-deepseek
+  config:
+    models: [{id: configured-model, name: Configured}]
+    apiKeyEnv: PRIVATE_REFERENCE
+''', encoding='utf-8')
+        response = self.client.post('/common/runtime/dsh/models', json={'path': ''})
+        self.assertEqual(response.status_code, 200, response.json)
+        self.assertEqual([item['id'] for item in response.json['models']], ['configured-model', 'current-model'])
+        self.assertTrue(response.json['models'][-1]['is_default'])
+        self.assertNotIn('PRIVATE_REFERENCE', response.get_data(as_text=True))
+        snapshot = self.connections.resolve_local('dsh', model='configured-model')
+        with patch('common.connections.dsh.subprocess.Popen', side_effect=self.start_process):
+            self.connections.complete(snapshot, 'fixture', options={})
+        adapter = next((row for row in self.patches[-1] if row.get('id') == 'llm-deepseek'), None)
+        self.assertIsNotNone(adapter, 'the selected native model also needs its adapter configuration')
+        self.assertEqual(adapter['config']['models'][0]['id'], 'configured-model')
+
+    def test_model_override_requires_current_provider_and_preserves_same_model_effort(self):
+        from common.connections.dsh_config import select_model
+        current = {'provider': 'gateway', 'model': 'first', 'reasoning_effort': 'high'}
+        self.assertEqual(select_model(current, 'first'), current)
+        self.assertEqual(select_model(current, 'second')['reasoning_effort'], None)
+        with self.assertRaisesRegex(ValueError, '桌面版'):
+            select_model(None, 'first')
+
 
 if __name__ == '__main__':
     unittest.main()

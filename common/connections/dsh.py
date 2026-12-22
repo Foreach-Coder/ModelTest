@@ -14,7 +14,7 @@ from pathlib import Path
 from .cancellation import check_cancelled, communicate, CompletionCancelledError
 from .errors import CompletionFailureDetails, StructuredCompletionError
 from .dsh_config import (EFFORTS as _EFFORTS, MODEL_PATTERN as _MODEL_PATTERN,
-                         desktop_configuration, dump_provider_patch)
+                         desktop_configuration, desktop_models, dump_provider_patch)
 
 DSH_VERSION_TIMEOUT = 15
 _VERSION_PATTERN = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?")
@@ -94,6 +94,11 @@ def _dsh_home() -> Path:
 
 def _desktop_model_selection(home: Path):
     return desktop_configuration(home)[0]
+
+
+def list_dsh_models(explicit_path: str = ''):
+    discover_dsh(explicit_path)
+    return desktop_models(_dsh_home())
 
 
 def _signed_in(home: Path) -> bool:

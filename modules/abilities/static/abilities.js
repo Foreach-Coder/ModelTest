@@ -123,8 +123,8 @@ function showError(error) {
 
 function optionsFromForm() {
   const options = {...(mode==='api'?{connection_id:el('connection').value}:{path:local.path}), rounds: Number(el('rounds').value), timeout: Number(el('timeout').value)};
+  if (el('model').value.trim()) options.model = el('model').value.trim();
   if (mode !== 'dsh') {
-    if (el('model').value.trim()) options.model = el('model').value.trim();
     if (el('effort').value !== '__default') options.reasoning_effort = el('effort').value;
   }
   if (mode === 'api' && el('temperature').value !== '') options.temperature = Number(el('temperature').value);
@@ -179,7 +179,7 @@ async function selectMode(nextMode) {
   el('model').value = options.model ?? '';
   el('temperature').value = options.temperature ?? '';
   el('user-config').checked = options.use_user_config ?? false;
-  el('model-field').hidden = mode === 'dsh';
+  el('model-field').hidden = false;
   el('temperature-field').hidden = mode !== 'api';
   el('user-config-field').hidden = mode !== 'codex';
   el('desktop').hidden = mode !== 'dsh';
@@ -258,7 +258,7 @@ el('connection').addEventListener('change', () => updateConnection().catch(showE
 el('refresh-connections').addEventListener('click', () => refreshConnections().catch(showError));
 el('refresh-models').addEventListener('click', async () => {
   showError(null);
-  if(mode==='codex') return local.refresh();
+  if(mode==='codex' || mode==='dsh') return local.refresh();
   const id = el('connection').value;
   if (!id) return showError(new Error('请选择连接'));
   const version = selectionVersion;

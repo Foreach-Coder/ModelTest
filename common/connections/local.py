@@ -24,11 +24,14 @@ def status(kind):
         result['authenticated']=None
     return jsonify(result)
 
-@runtime.post('/codex/models')
-def models():
-    from .codex import list_codex_models
-    path=validate_local('codex',request.get_json(silent=True))
-    return jsonify(models=list_codex_models(path))
+@runtime.post('/<kind>/models')
+def models(kind):
+    path=validate_local(kind,request.get_json(silent=True))
+    if kind=='codex':
+        from .codex import list_codex_models
+        return jsonify(models=list_codex_models(path))
+    from .dsh import list_dsh_models
+    return jsonify(models=list_dsh_models(path))
 
 @runtime.errorhandler(Exception)
 def error(exc):

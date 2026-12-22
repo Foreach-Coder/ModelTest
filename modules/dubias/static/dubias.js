@@ -54,7 +54,7 @@ async function perform(action, reportError = showError) {
 function configuration() {
   return {
     ...(mode==='api'?{connection_id:$('connection').value}:{path:local.path}),
-    model: mode === 'dsh' ? '' : $('model').value.trim(),
+    model: $('model').value.trim(),
     reasoning_effort: mode === 'dsh' ? '' : $('effort').value.trim(),
     concurrency: Number($('concurrency').value),
     retries: mode === 'api' ? 0 : Number($('retries').value),
@@ -156,7 +156,7 @@ async function switchMode(next) {
     ['stream', 'stream', false],
   ];
   for (const [id, key, fallback] of fields) $(id).value = String(saved[key] ?? fallback);
-  $('model-field').hidden = mode === 'dsh';
+  $('model-field').hidden = false;
   $('effort-field').hidden = mode === 'dsh';
   $('desktop').hidden = mode !== 'dsh';
   $('retries-field').hidden = mode === 'api';
@@ -168,7 +168,7 @@ async function switchMode(next) {
 }
 
 async function refreshModels() {
-  if(mode==='codex') return local.refresh();
+  if(mode==='codex' || mode==='dsh') return local.refresh();
   const {models} = await connectionModels($('connection').value);
   $('model-list').hidden=false;
   $('model-list').replaceChildren(new Option('选择模型',''),...models.map(model => {

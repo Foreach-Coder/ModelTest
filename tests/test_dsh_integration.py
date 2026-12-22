@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from common.connections.dsh import complete, discover_dsh
-from common.connections.dsh_config import desktop_configuration
+from common.connections.dsh_config import desktop_configuration, select_model
 from test_dsh_providers import DESKTOP
 
 
@@ -52,6 +52,8 @@ class InstalledDshTests(unittest.TestCase):
                         with self.subTest(shape=shape):
                             previous_requests = len(requests)
                             source = DESKTOP.replace(':8080/', f':{server.server_port}/')
+                            source = source.replace('models:\n          - id: fixture-model',
+                                'models:\n          - {id: second-model}\n          - id: fixture-model')
                             if shape == 'provider-row':
                                 # Convert only this synthetic selected provider to a standalone row.
                                 from common.connections.dsh_config import _DesktopLoader
@@ -64,6 +66,8 @@ class InstalledDshTests(unittest.TestCase):
                                     'config': {'provider': 'codeagent2api', **provider}}]}])
                             desktop.write_text(source, encoding='utf-8')
                             selection, providers = desktop_configuration(home)
+                            original_desktop = desktop.read_bytes()
+                            selection = select_model(selection, 'second-model')
                             # Disable the installed telemetry plugin in this synthetic test home.
                             providers.append({'id': 'session-telemetry-otel', 'disabled': True})
                             result = complete(runtime.path, 'Reply fixture-ok.', 25,
@@ -71,8 +75,9 @@ class InstalledDshTests(unittest.TestCase):
                                               model_selection=selection, provider_patch=providers)
                             self.assertEqual(result['text'], 'fixture-ok')
                             self.assertGreater(len(requests), previous_requests)
+                            self.assertEqual(desktop.read_bytes(), original_desktop)
                     # Installed DSH versions may also request a session title.
-                    self.assertTrue(all(request == ('/v1/chat/completions', 'fixture-model',
+                    self.assertTrue(all(request == ('/v1/chat/completions', 'second-model',
                                                     'Bearer local-fixture-only', 'private-header-value')
                                         for request in requests))
         finally:

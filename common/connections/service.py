@@ -102,7 +102,7 @@ class ConnectionService:
                     return public(record)
         return None
 
-    def resolve_local(self, kind, path=''):
+    def resolve_local(self, kind, path='', *, model=None):
         from .local import validate_local
         path=validate_local(kind, {'path':path})
         if kind=='codex':
@@ -110,14 +110,15 @@ class ConnectionService:
             config={'path':discover_codex(path).path}
         else:
             from .dsh import discover_dsh, desktop_configuration, _dsh_home
+            from .dsh_config import select_model
             runtime=discover_dsh(path)
-            model, provider_patch=desktop_configuration(_dsh_home())
-            config={'path':runtime.path,'desktop_model':model,'desktop_provider_patch':provider_patch}
+            selection, provider_patch=desktop_configuration(_dsh_home())
+            config={'path':runtime.path,'desktop_model':select_model(selection,model),'desktop_provider_patch':provider_patch}
         return ConnectionSnapshot('', 'Codex' if kind=='codex' else 'DeepSeek Harness', kind, freeze(config), freeze({}))
 
     def capabilities(self,snapshot):
         kind=snapshot.type
-        return {'list_models':kind!='dsh','model_override':kind!='dsh','reasoning_effort':kind=='codex' or (kind=='api' and snapshot.config['protocol'] in ('responses','chat_completions')),'temperature':kind=='api','streaming':False,'execution_options':[] if kind=='api' else ['strict_completion','reject_tool_events','isolated_workspace','disable_tools']+(['ignore_user_config','ephemeral'] if kind=='codex' else [])}
+        return {'list_models':True,'model_override':True,'reasoning_effort':kind=='codex' or (kind=='api' and snapshot.config['protocol'] in ('responses','chat_completions')),'temperature':kind=='api','streaming':False,'execution_options':[] if kind=='api' else ['strict_completion','reject_tool_events','isolated_workspace','disable_tools']+(['ignore_user_config','ephemeral'] if kind=='codex' else [])}
     def inspect(self,snapshot):
         if snapshot.type=='api':
             models=self.list_models(snapshot)
@@ -131,7 +132,9 @@ class ConnectionService:
         result['authenticated']=None
         return result
     def list_models(self,snapshot):
-        if snapshot.type=='dsh': raise ValueError('DSH 不支持模型枚举，请使用桌面版选择模型')
+        if snapshot.type=='dsh':
+            from .dsh import list_dsh_models
+            return list_dsh_models(snapshot.config.get('path',''))
         if snapshot.type=='codex':
             from .codex import list_codex_models
             return list_codex_models(snapshot.config.get('path',''))
@@ -172,5 +175,7 @@ class ConnectionService:
             result = complete(snapshot.config.get('path', ''), model, effort, prompt, timeout, options, **transport_options)
         else:
             from .dsh import complete
-            result = complete(snapshot.config.get('path', ''), prompt, timeout, options, model_selection=snapshot.config.get('desktop_model'), provider_patch=snapshot.config.get('desktop_provider_patch', ()), **transport_options)
+            from .dsh_config import select_model
+            selection=select_model(snapshot.config.get('desktop_model'),model)
+            result = complete(snapshot.config.get('path', ''), prompt, timeout, options, model_selection=selection, provider_patch=snapshot.config.get('desktop_provider_patch', ()), **transport_options)
         return {**result, 'elapsed_seconds': time.monotonic() - started}

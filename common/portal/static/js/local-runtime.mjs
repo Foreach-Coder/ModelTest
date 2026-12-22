@@ -14,18 +14,20 @@ export class LocalRuntime {
       const status=await this.request(`/common/runtime/${kind}/status`,{method:'POST',body:JSON.stringify({path:this.path})});
       if(version!==this.version) return;
       this.state.status=status; this.emit();
-      if(kind==='codex' && status.available) await this.fetchModels(version);
+      if(status.available) await this.fetchModels(version);
     } catch(error) { if(version===this.version) this.state.error=error.message; }
     finally { if(version===this.version) {this.state.busy=false; this.emit();} }
   }
   async fetchModels(version) {
-    const {models}=await this.request('/common/runtime/codex/models',{method:'POST',body:JSON.stringify({path:this.path})});
+    const {models}=await this.request(`/common/runtime/${this.state.kind}/models`,{method:'POST',body:JSON.stringify({path:this.path})});
     if(version!==this.version) return;
     this.state.models=models;
     if(!this.state.model) this.state.model=(models.find(x=>x.is_default || x.isDefault || x.default) || models[0])?.id || '';
   }
   async refresh(model='') {
-    if(this.state.kind!=='codex' || this.state.busy) return;
+    if(!['codex','dsh'].includes(this.state.kind) || this.state.busy) return;
+    this.state.model=model;
+    if(this.state.kind==='dsh') return this.check();
     const version=++this.version; this.state.model=model; this.state.busy=true; this.state.error=''; this.emit();
     try { await this.fetchModels(version); }
     catch(error) { if(version===this.version) this.state.error=error.message; }
@@ -50,12 +52,12 @@ export function mountLocalRuntime(root, request, {model, models, desktop}) {
     const value=state.status;
     const source={manual:'手动路径',environment:'环境变量',desktop:'桌面版',install:'安装目录',path:'PATH'};
     status.textContent=state.busy?'检测中…':state.error || (value ? [value.available?'程序可用':'程序不可用',source[value.source] || value.source,value.version,value.authenticated===true?'已登录':null,value.credentials_present===true?'发现已保存凭据':value.credentials_present===false?'未发现已保存凭据':null,value.error].filter(Boolean).join(' · '):'');
-    if(state.kind==='codex') {
+    if(['codex','dsh'].includes(state.kind)) {
       models.replaceChildren(new Option('选择模型',''),...state.models.map(item=>new Option(item.label || item.id,item.id)));
       models.hidden=!state.models.length;
       if(state.model && !model.value.trim()) model.value=state.model;
     }
-    if(state.kind==='dsh' && desktop) {const current=value?.model; desktop.textContent=current ? [current.provider,current.model,current.reasoning_effort].filter(Boolean).join(' · ') : '跟随桌面版';}
+    if(state.kind==='dsh' && desktop) {const current=value?.model; desktop.textContent=current?.provider ? `提供方：${current.provider}` : state.busy ? '' : '请先在桌面版选择提供方和模型';}
   });
   path.addEventListener('input',()=>controller.invalidate(path.value));
   path.addEventListener('change',()=>controller.check(path.value));

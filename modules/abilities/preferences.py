@@ -26,6 +26,8 @@ def validate_options(value, mode):
         allowed |= {"model", "reasoning_effort", "temperature"}
     if mode == "codex":
         allowed |= {"model", "reasoning_effort", "use_user_config"}
+    if mode == "dsh":
+        allowed.add("model")
     if set(value) - allowed:
         raise ValueError("此模式不支持该参数")
     for field, low, high in [("rounds", 1, 50), ("timeout", 30, 1800)]:
@@ -44,6 +46,10 @@ def validate_options(value, mode):
         and not re.fullmatch(r"[A-Za-z0-9._/:-]{1,128}", value["model"])
     ):
         raise ValueError("模型标识无效")
+    if mode == 'dsh' and 'model' in value:
+        from common.connections.dsh_config import MODEL_PATTERN
+        if not MODEL_PATTERN.fullmatch(value['model']):
+            raise ValueError('DSH 模型标识无效')
     efforts = (
         ("low", "medium", "high", "xhigh")
         if mode == "codex"

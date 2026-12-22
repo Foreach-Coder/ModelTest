@@ -8,6 +8,8 @@ import yaml
 EFFORTS = ('off', 'minimal', 'low', 'medium', 'high', 'max', 'xhigh')
 MODEL_PATTERN = re.compile(r'[A-Za-z0-9._/-]{1,128}')
 _PROVIDER_PLUGIN = '@deepseek-ai/dsh-llm-pi-ai/provider'
+_NATIVE_ADAPTERS = {'deepseek-account': 'llm-deepseek-account',
+                    'deepseek-official': 'llm-deepseek'}
 _UNSUPPORTED = object()
 
 
@@ -112,6 +114,10 @@ def _providers(rows, model):
                 continue
             result.append({'insert': [{'id': row['id'], 'name': _PROVIDER_PLUGIN,
                                        'config': plain_data(config)}]})
+        elif row['id'] == _NATIVE_ADAPTERS.get(provider):
+            if row.get('disabled') is True:
+                raise ValueError('DSH 桌面版所选 provider 的适配器已停用')
+            result.append({'id': row['id'], 'disabled': False, 'config': plain_data(config)})
     return result
 
 
@@ -124,6 +130,55 @@ def desktop_configuration(home):
     rows = _desktop_rows(home)
     model = _model(rows)
     return model, _providers(rows, model)
+
+
+def select_model(current, model=None):
+    """Override only the model of the captured provider; never alter desktop settings."""
+    if model is None or model == '':
+        return dict(current) if current else None
+    if not isinstance(model, str) or not MODEL_PATTERN.fullmatch(model):
+        raise ValueError('DSH 模型标识无效')
+    if not current or not current.get('provider'):
+        raise ValueError('请先在 DeepSeek Harness 桌面版选择提供方和模型')
+    selected = dict(current)
+    if model != selected['model']:
+        selected.update(model=model, reasoning_effort=None)
+    return selected
+
+
+def desktop_models(home):
+    """List only public model metadata configured for the current desktop provider."""
+    rows = _desktop_rows(home)
+    current = _model(rows)
+    if not current:
+        return []
+    profile = {}
+    for patch in _providers(rows, current):
+        if patch.get('id') == 'llm-pi-ai':
+            profile = patch['config']['providers'][current['provider']]
+        elif patch.get('insert'):
+            profile = patch['insert'][0]['config']
+        elif patch.get('id') == _NATIVE_ADAPTERS.get(current['provider']):
+            profile = patch['config']
+    if not isinstance(profile, dict):
+        profile = {}
+    models = {}
+
+    def add(identifier, label=None):
+        if isinstance(identifier, str) and MODEL_PATTERN.fullmatch(identifier):
+            models.setdefault(identifier, dict(id=identifier,
+                label=label if isinstance(label, str) and label.strip() else identifier,
+                is_default=identifier == current['model']))
+
+    configured = profile.get('models', [])
+    for item in configured if isinstance(configured, list) else []:
+        if isinstance(item, dict):
+            add(item.get('id'), item.get('name'))
+    overrides = profile.get('modelOverrides', {})
+    for identifier, item in overrides.items() if isinstance(overrides, dict) else []:
+        add(identifier, item.get('name') if isinstance(item, dict) else None)
+    add(current['model'])
+    return list(models.values())
 
 
 def dump_provider_patch(patch):

@@ -16,7 +16,7 @@ test('mode and path changes discard old status and model responses',async()=>{
  const {LocalRuntime}=await import(moduleUrl); let release;
  const local=new LocalRuntime((url, options)=>JSON.parse(options.body).path==='old' ? new Promise(resolve=>release=resolve) : Promise.resolve(url.endsWith('models')?{models:[{id:'new'}]}:{available:true,path:'new'}),()=>{});
  const old=local.select('codex','old'); await local.select('dsh','new'); release({available:true,path:'old'}); await old;
- assert.equal(local.state.status.path,'new'); assert.equal(local.state.kind,'dsh'); assert.deepEqual(local.state.models,[]);
+ assert.equal(local.state.status.path,'new'); assert.equal(local.state.kind,'dsh'); assert.deepEqual(local.state.models,[{id:'new'}]);
 });
 test('a late catalog cannot replace the newer path catalog or explicit model',async()=>{
  const {LocalRuntime}=await import(moduleUrl); let release;
@@ -33,4 +33,18 @@ test('a late catalog cannot replace the newer path catalog or explicit model',as
  assert.equal(local.state.models[0].id,'new');
  assert.equal(local.state.model,'custom');
  assert.equal(local.path,'new');
+});
+
+test('DSH lists and refreshes models while preserving the explicit selection', async()=>{
+ const {LocalRuntime}=await import(moduleUrl); const calls=[];
+ const local=new LocalRuntime(async(url)=>{
+   calls.push(url);
+   return url.endsWith('/models') ? {models:[{id:'first'},{id:'desktop',is_default:true}]} : {available:true,model:{provider:'gateway',model:'desktop'}};
+ },()=>{});
+ await local.select('dsh');
+ assert.equal(local.state.model,'desktop');
+ assert.equal(local.state.models.length,2);
+ await local.refresh('first');
+ assert.equal(local.state.model,'first');
+ assert.deepEqual(calls,['/common/runtime/dsh/status','/common/runtime/dsh/models','/common/runtime/dsh/status','/common/runtime/dsh/models']);
 });

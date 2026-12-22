@@ -35,7 +35,10 @@ def parameters(data, mode):
     if type(values['timeout']) not in (int,float) or not math.isfinite(values['timeout']) or not 1<=values['timeout']<=600:
         raise ValueError('超时必须为 1–600 秒')
     if type(values['stream']) is not bool: raise ValueError('响应方式无效')
-    if mode=='dsh' and (values['model'] or values['reasoning_effort']): raise ValueError('DSH 跟随桌面版设置')
+    if mode=='dsh':
+        from common.connections.dsh_config import MODEL_PATTERN
+        if values['model'] and not MODEL_PATTERN.fullmatch(values['model']): raise ValueError('DSH 模型标识无效')
+        if values['reasoning_effort']: raise ValueError('DSH 使用所选模型的推理设置')
     if mode=='api': values.pop('path')
     else: values.pop('connection_id')
     return values
@@ -72,7 +75,7 @@ class Dubias:
         mode=data.get('mode')
         if mode not in MODES[1:]: raise ValueError('自动测试方式无效')
         options=parameters(data,mode)
-        snapshot=(self.connections.resolve(options['connection_id']) if mode=='api' else self.connections.resolve_local(mode,options['path']))
+        snapshot=(self.connections.resolve(options['connection_id']) if mode=='api' else self.connections.resolve_local(mode,options['path'], **({'model':options['model']} if mode=='dsh' else {})))
         if snapshot.type!=mode: raise ValueError('连接类型不匹配')
         if mode!='dsh':
             for key in ('model','reasoning_effort'):

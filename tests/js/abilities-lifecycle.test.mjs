@@ -120,6 +120,26 @@ test('CLI page auto detects, keeps full catalog, and saves empty automatic overr
  assert.equal('connection_id' in JSON.parse(prepared.options.body),false);
 });
 
+test('DSH ability page displays, refreshes and submits the chosen model',async()=>{
+ const page=await createPage({initialMode:'dsh',runtimeRequest:async(url)=>url.endsWith('models')?
+   {models:[{id:'first'},{id:'desktop',is_default:true}]}:{available:true,path:'dsh.cmd',model:{provider:'gateway',model:'desktop'}}});
+ assert.equal(page.el('model-field').hidden,false);
+ assert.equal(page.el('model').value,'desktop');
+ assert.equal(page.el('desktop').textContent,'提供方：gateway');
+ page.el('models').value='first';
+ page.el('models').dispatch('change');
+ await page.el('refresh-models').dispatch('click');
+ assert.equal(page.el('model').value,'first');
+ assert.equal(page.requests.filter(x=>x.url==='/common/runtime/dsh/models').length,2);
+ await page.start();
+ const prepared=JSON.parse(page.requests.find(x=>x.url.endsWith('/contexts')).options.body);
+ assert.equal(prepared.model,'first');
+ assert.equal(prepared.mode,'dsh');
+ assert.equal('reasoning_effort' in prepared,false);
+ const saved=JSON.parse(page.requests.find(x=>x.url.endsWith('/preferences') && x.options.method==='PUT').options.body);
+ assert.equal(saved.modes.dsh.model,'first');
+});
+
 test('slow CLI initialization cannot overwrite later API connection selection',async()=>{
  let release;
  const page=await createPage({initialMode:'codex',wait:false,runtimeRequest:()=>new Promise(resolve=>release=resolve)});

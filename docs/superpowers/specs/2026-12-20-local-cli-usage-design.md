@@ -9,7 +9,7 @@
 - 进入 Codex/DSH 模式时直接检查本机环境；无需预建连接、名称或连接 ID。显示可执行路径、来源、版本和实际状态。路径可选，自动检测后显示完整路径；用户手动修改后重新检查，“自动检测”清除手动覆盖重新发现程序。
 - 自动发现的路径仅作显示和本批次快照，不保存成用户手动指定路径，避免应用升级后固定到旧版本。显式手动路径可保存为模块偏好。
 - Codex 检测后自动获取模型目录。模型允许选择或输入，列表完整可见且不因输入过滤；刷新与糖果的“读取用户配置”开关无关。优先恢复显式模型偏好，未设置时使用目录默认项/首个可用项；不得硬编码旧模型。推理强度默认 low，适用选项沿用旧功能。
-- DSH 显示桌面版当前模型/推理设置，不提供可编辑覆盖。发现凭据仅表示保存过凭据，不伪称远端已认证，也不因没有凭据文件阻断环境变量认证。
+- DSH 默认选择桌面当前模型，允许在当前 provider 内选择或输入其他模型，并保存模块偏好。下拉来自本机配置中声明的模型及桌面当前模型，刷新重新读取配置，不声称是上游完整目录。保持桌面模型时沿用桌面推理设置，换模型时使用该模型自身默认设置，不携带原模型推理强度。发现凭据仅表示保存过凭据，不伪称远端已认证，也不因没有凭据文件阻断环境变量认证。
 - 检测/模型刷新期间有简短反馈，重复操作受控。快速切换模式、改路径时旧响应不能覆盖新状态；开始后冻结本批次配置。错误不清除已完成结果或损坏原配置。
 - 对齐旧项目 static/app.js、static/dubias.js、templates/index.html 的交互行为，不迁移旧的说明文案、SVG、全局互斥或硬编码模型。
 
@@ -17,15 +17,16 @@
 
 Portal 仍仅注册和呈现。Common 提供本机发现、状态、模型目录、不可变运行时快照与单次调用，以及可复用的路径/状态/模型 UI 工具。模块拥有参数、准备/执行、上下文和结果。
 
-Common 新增无状态本机接口：POST `/common/runtime/<kind>/status`，POST `/common/runtime/codex/models`，JSON 参数 `{path: ""}`；kind 只允许 codex/dsh。前者返回既有状态结构，后者返回 `{models:[{id,label,...}]}`。不创建或保存虚拟 CLI 连接。
+Common 新增无状态本机接口：POST `/common/runtime/<kind>/status`，POST `/common/runtime/<kind>/models`，JSON 参数 `{path: ""}`；kind 只允许 codex/dsh。前者返回既有状态结构，后者返回 `{models:[{id,label,...}]}`。DSH 只公开模型标识、名称和默认标志，不公开 provider 私有配置。不创建或保存虚拟 CLI 连接。
 
-`ConnectionService.resolve_local(kind, path='') -> ConnectionSnapshot` 用既有 discover 函数解析并冻结实际程序路径；DSH 同时冻结桌面模型。后续 inspect/list_models/complete 复用通用调用契约，保持 cancellation/严格完成/用量/超时清理语义。API 仍通过 resolve(connection_id)。
+`ConnectionService.resolve_local(kind, path='', *, model=None) -> ConnectionSnapshot` 用既有 discover 函数解析并冻结实际程序路径；DSH 同时冻结本次所选模型（缺省为桌面模型）及当前 provider。两模块的 DSH 参数允许 `model`，模型覆盖由 Common 处理，汇总记录实际所选模型。后续 inspect/list_models/complete 复用通用调用契约，保持 cancellation/严格完成/用量/超时清理语义。API 仍通过 resolve(connection_id)。
 
 ### DSH 自定义 provider
 
 Common 从 `$DSH_HOME/profiles/desktop/cordis.patch.yml`（默认 `~/.dsh`）一次读取桌面模型及所选 provider 定义，分别保存在私有快照的 `desktop_model`、`desktop_provider_patch`。Dubias 与模型能力测试通过相同的 `complete` 接口调用，无模块专用的配置解析逻辑。
 
 - 支持桌面 `llm-pi-ai.config.providers` 字典，以及插入的 `@deepseek-ai/dsh-llm-pi-ai/provider` 条目；只带入当前 provider 的配置，保留协议、地址、凭据引用、模型、兼容参数、请求头等字段。
+- 当前 provider 使用原生 DeepSeek 适配器时，同步其桌面 `llm-deepseek` 或 `llm-deepseek-account` 配置，使模型清单与 `modelOverrides` 同样用于测试执行。
 - YAML 按安全数据解析，`off` 等推理级别按文本处理。无关桌面配置中的 `!!js` 不执行也不传递；所选 provider 包含动态表达式、循环引用或不支持的类型时明确报错，错误不包含源文件片段。
 - 每次请求写入短期 headless patch；保留临时工作目录、工具禁用、超时清理。既有桌面配置、headless 配置和凭据文件不修改，不整份加载桌面插件或 MCP。
 - 批次内使用冻结的桌面模型和 provider 配置；状态、准备和结果接口不返回 provider 私有字段。DSH 原生的全局 home 配置继续由 headless 继承，凭据仍由 DSH 在调用时解析，不复制到 ModelTest 配置。
